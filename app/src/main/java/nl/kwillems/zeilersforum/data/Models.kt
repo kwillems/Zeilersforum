@@ -104,6 +104,10 @@ sealed interface Block {
     data class Image(val src: String, val link: String?) : Block
     data class Quote(val blocks: List<Block>) : Block
     data class Video(val url: String) : Block
+    /** Tabel: rijen met cellen; alle rijen even lang. */
+    data class Table(val rows: List<List<Cell>>) : Block
+    /** Cel als (vereenvoudigde) HTML; [header] voor een kopcel (th). */
+    data class Cell(val html: String, val header: Boolean)
 }
 
 data class Attachment(val url: String, val thumb: String?, val name: String) {

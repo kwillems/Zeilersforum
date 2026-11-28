@@ -2,6 +2,16 @@ package nl.kwillems.zeilersforum.ui.components
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +72,7 @@ fun PostContent(
                 is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
                 is Block.Quote -> QuoteBox(block.blocks, loadImages, onImageClick)
                 is Block.Video -> VideoCard(block.url)
+                is Block.Table -> TableBox(block)
             }
         }
     }
@@ -80,6 +91,53 @@ fun HtmlText(html: String, modifier: Modifier = Modifier, maxLines: Int = Int.MA
         text, style = MaterialTheme.typography.bodyLarge, modifier = modifier,
         maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
+}
+
+/**
+ * Tabel met randen. Bij weinig kolommen even breed over de hele breedte; bij veel kolommen
+ * vaste kolombreedtes en zijwaarts scrollen. Cellen bevatten alleen tekst, dus
+ * IntrinsicSize.Min (gelijke rijhoogte) is hier veilig.
+ */
+@Composable
+private fun TableBox(table: Block.Table) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val headBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val columns = table.rows.first().size
+    // Kopregel: th-cellen, of anders een eerste rij die geheel vetgedrukt is.
+    val firstIsHeader = table.rows.size > 1 && table.rows.first().all {
+        it.header || it.html.isBlank() || Regex("^\\s*<(b|strong)>.*</(b|strong)>\\s*$", RegexOption.DOT_MATCHES_ALL).matches(it.html)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minCell = 120.dp
+        val scroll = maxWidth < minCell * columns
+        Column(
+            Modifier
+                .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth())
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, line, RoundedCornerShape(8.dp)),
+        ) {
+            table.rows.forEachIndexed { r, row ->
+                if (r > 0) HorizontalDivider(color = line, modifier = if (scroll) Modifier.width(minCell * columns) else Modifier)
+                val head = r == 0 && firstIsHeader
+                Row(
+                    Modifier
+                        .then(if (scroll) Modifier else Modifier.fillMaxWidth())
+                        .height(IntrinsicSize.Min)
+                        .then(if (head) Modifier.background(headBg) else Modifier),
+                ) {
+                    row.forEachIndexed { c, cell ->
+                        if (c > 0) VerticalDivider(color = line)
+                        val cellMod = if (scroll) Modifier.width(minCell) else Modifier.weight(1f)
+                        Box(cellMod.fillMaxHeight().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            if (cell.html.isNotBlank()) {
+                                HtmlText(if (cell.header || head) "<b>${cell.html}</b>" else cell.html)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -356,6 +356,10 @@ object ForumParser {
                         out += Block.Quote(contentBlocks(node))
                     }
                     node.tagName() in setOf("script", "style") -> Unit
+                    node.tagName() == "table" -> {
+                        flush()
+                        table(node)?.let { out += it }
+                    }
                     node.tagName() == "a" && containsBlock(node) -> {
                         val href = node.absUrl("href")
                         node.childNodes().forEach { walk(it, href.ifBlank { link }) }
@@ -387,6 +391,25 @@ object ForumParser {
         return out
     }
 
+    /** Een HTML-tabel als [Block.Table]; geneste tabellen en foto's in cellen worden tekst. */
+    private fun table(node: Element): Block.Table? {
+        val rows = node.select("> tr, > thead > tr, > tbody > tr, > tfoot > tr").map { tr ->
+            tr.children().filter { it.tagName() == "td" || it.tagName() == "th" }.flatMap { td ->
+                val copy = td.clone()
+                copy.select("a[href]").forEach { it.attr("href", it.absUrl("href")) }
+                copy.select("img").forEach { img ->
+                    if (isSmiley(img)) img.replaceWith(TextNode(smileyText(img))) else img.remove()
+                }
+                copy.select("table").forEach { it.replaceWith(TextNode(it.text())) }
+                val cell = Block.Cell(copy.html().trim(), td.tagName() == "th")
+                List(td.attr("colspan").toIntOrNull()?.coerceIn(1, 20) ?: 1) { i -> if (i == 0) cell else Block.Cell("", cell.header) }
+            }
+        }.filter { it.isNotEmpty() }
+        if (rows.isEmpty()) return null
+        val width = rows.maxOf { it.size }
+        return Block.Table(rows.map { r -> r + List(width - r.size) { Block.Cell("", false) } })
+    }
+
     private fun videoUrl(src: String): String {
         val id = Regex("youtube(?:-nocookie)?\\.com/embed/([\\w-]+)").find(src)?.groupValues?.get(1)
         return if (id != null) "https://www.youtube.com/watch?v=$id" else src
@@ -397,7 +420,8 @@ object ForumParser {
         copy.select("div.kmsgtext-quote, blockquote").remove()
         copy.select("img").forEach { if (isSmiley(it)) it.replaceWith(TextNode(smileyText(it))) else it.remove() }
         copy.select("br").append("\\n")
-        copy.select("div, p").prepend("\\n")
+        copy.select("div, p, tr").prepend("\\n")
+        copy.select("td + td, th + th, td + th, th + td").prepend(" | ")
         return copy.text().replace("\\n", "\n").lines().joinToString("\n") { it.trim() }
             .replace(Regex("\n{3,}"), "\n\n").trim()
     }
