@@ -1,0 +1,18 @@
+# Snelheidsprofiel: code die Android bij het installeren meteen naar machinecode vertaalt, in plaats van
+# hem eerst langzaam uit te voeren. Bibliotheken als Compose leveren hun eigen profiel mee; dit is de rest:
+# de app zelf, het inlezen van de pagina's (jsoup), het netwerk (OkHttp, Okio), foto's (Coil),
+# coroutines en JSON. Bij het bouwen maakt Android Gradle hiervan ook de .dm-bestanden voor de releases.
+HSPLnl/kwillems/zeilersforum/**;->**(**)**
+Lnl/kwillems/zeilersforum/**;
+HSPLorg/jsoup/**;->**(**)**
+Lorg/jsoup/**;
+HSPLokhttp3/**;->**(**)**
+Lokhttp3/**;
+HSPLokio/**;->**(**)**
+Lokio/**;
+HSPLcoil3/**;->**(**)**
+Lcoil3/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/serialization/**;->**(**)**
+Lkotlinx/serialization/**;

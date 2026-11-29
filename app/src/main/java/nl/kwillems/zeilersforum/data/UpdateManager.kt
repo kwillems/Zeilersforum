@@ -1,13 +1,22 @@
 package nl.kwillems.zeilersforum.data
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -33,7 +42,16 @@ data class AppRelease(
     val apkSize: Long,
     /** SHA-256 van de APK volgens GitHub, of null als GitHub die niet geeft. */
     val sha256: String?,
+    /** Snelheidsprofiel voor deze Android-versie (zie [ProfileAsset]), of null als de release er geen heeft. */
+    val profile: ProfileAsset? = null,
 )
+
+/**
+ * Snelheidsprofiel (dex metadata, ".dm") bij een release. Wordt het met de APK mee geïnstalleerd, dan vertaalt
+ * Android de app meteen naar machinecode, in plaats van pas tijdens het nachtelijk onderhoud. Er zijn er twee:
+ * "_api31.dm" voor Android 12 en nieuwer, "_api28.dm" voor Android 9 t/m 11.
+ */
+data class ProfileAsset(val url: String, val name: String, val size: Long, val sha256: String?)
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -41,7 +59,9 @@ sealed interface UpdateState {
     data class UpToDate(val latest: String) : UpdateState
     data class Available(val release: AppRelease) : UpdateState
     data class Downloading(val release: AppRelease, val progress: Float) : UpdateState
-    data class ReadyToInstall(val release: AppRelease, val file: File) : UpdateState
+    data class ReadyToInstall(val release: AppRelease, val file: File, val profile: File? = null) : UpdateState
+    /** Wacht op Android (bevestigen en installeren); [ready] om het zo nodig opnieuw te proberen. */
+    data class Installing(val release: AppRelease, val ready: ReadyToInstall) : UpdateState
     data class Failed(val message: String, val release: AppRelease? = null) : UpdateState
 }
 
@@ -58,6 +78,14 @@ class UpdateManager(
     val state: StateFlow<UpdateState> = _state
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Schermen van Android die geopend moeten worden (bevestigen, installeren); MainActivity opent ze. */
+    private val _launches = Channel<Intent>(Channel.BUFFERED)
+    val launches: Flow<Intent> = _launches.receiveAsFlow()
+
+    /** De update die nu wordt geïnstalleerd (voor de afhandeling van het resultaat). */
+    @Volatile private var installing: UpdateState.ReadyToInstall? = null
 
     @Serializable private data class GhAsset(
         val name: String,
@@ -110,6 +138,7 @@ class UpdateManager(
         val r = json.decodeFromString<GhRelease>(body)
         if (r.draft || r.prerelease) return@withContext null
         val apk = r.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@withContext null
+        val profile = pickProfile(r.assets.map { it.name }, Build.VERSION.SDK_INT)?.let { name -> r.assets.first { it.name == name } }
         AppRelease(
             version = r.tag.removePrefix("v"),
             title = r.name ?: r.tag,
@@ -118,9 +147,12 @@ class UpdateManager(
             apkUrl = apk.url,
             apkName = apk.name,
             apkSize = apk.size,
-            sha256 = apk.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
+            sha256 = apk.digest.sha256(),
+            profile = profile?.let { ProfileAsset(it.url, it.name, it.size, it.digest.sha256()) },
         )
     }
+
+    private fun String?.sha256(): String? = this?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
 
     /** Downloadt de APK met voortgang en controleert controlesom, pakketnaam, versie en sleutel. */
     suspend fun download(release: AppRelease) {
@@ -159,13 +191,40 @@ class UpdateManager(
                     if (actual != expected) { file.delete(); throw IOException("Controlesom klopt niet; download verwijderd") }
                 }
                 verifyApk(file)
-                file
+                // Het snelheidsprofiel is een extraatje: lukt het niet, dan gewoon zonder.
+                file to release.profile?.let { runCatching { downloadProfile(it, dir) }.getOrNull() }
             }
         }
         _state.value = result.fold(
-            onSuccess = { UpdateState.ReadyToInstall(release, it) },
+            onSuccess = { (apk, profile) -> UpdateState.ReadyToInstall(release, apk, profile) },
             onFailure = { UpdateState.Failed(it.message ?: "Download mislukt", release) },
         )
+    }
+
+    /**
+     * Downloadt het snelheidsprofiel en controleert het. Het is niet ondertekend zoals de APK, dus alleen
+     * een klein zip-bestand met precies het profiel (primary.prof en primary.profm) wordt geaccepteerd:
+     * een profiel bepaalt alleen wélke code vooraf vertaald wordt, niet wat die code doet.
+     */
+    private fun downloadProfile(asset: ProfileAsset, dir: File): File {
+        if (asset.size > MAX_PROFILE_SIZE) throw IOException("Profiel te groot")
+        val file = File(dir, "base.dm")
+        val req = Request.Builder().url(asset.url).header("User-Agent", "ZeilersforumApp/${BuildConfig.VERSION_NAME}").build()
+        val bytes = client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("Download profiel mislukt (${resp.code})")
+            resp.body.bytes()
+        }
+        if (bytes.size > MAX_PROFILE_SIZE) throw IOException("Profiel te groot")
+        asset.sha256?.let { expected ->
+            val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (actual != expected) throw IOException("Controlesom profiel klopt niet")
+        }
+        val names = java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.map { it.name }.toList()
+        }
+        if (names.isEmpty() || !names.all { it in PROFILE_ENTRIES }) throw IOException("Onverwachte inhoud in profiel")
+        file.writeBytes(bytes)
+        return file
     }
 
     /** Zelfde pakketnaam en zelfde ondertekensleutel als de geïnstalleerde app, anders weigeren. */
@@ -193,7 +252,85 @@ class UpdateManager(
     fun installPermissionIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
 
-    /** Start de installatie van Android voor het gedownloade bestand. */
+    /**
+     * Installeert de update via een installatiesessie van Android, met het snelheidsprofiel erbij als dat er is.
+     * Android vraagt zelf om bevestiging. Mislukt het met profiel, dan nog een keer zonder; is een sessie
+     * helemaal niet mogelijk, dan via het gewone installatiescherm van Android.
+     */
+    suspend fun install(ready: UpdateState.ReadyToInstall, withProfile: Boolean = true) {
+        installing = ready
+        _state.value = UpdateState.Installing(ready.release, ready)
+        val profile = ready.profile?.takeIf { withProfile && it.exists() }
+        val started = runCatching { withContext(Dispatchers.IO) { commitSession(ready.file, profile) } }
+        if (started.isFailure) {
+            if (profile != null) return install(ready, withProfile = false)
+            installing = null
+            _state.value = ready
+            _launches.trySend(installIntent(ready.file))
+        }
+    }
+
+    private fun commitSession(apk: File, profile: File?) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apk.length() + (profile?.length() ?: 0L))
+            // Net als voorheen: Android vraagt altijd eerst of je wilt bijwerken.
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+        }
+        val id = installer.createSession(params)
+        try {
+            installer.openSession(id).use { session ->
+                // Het profiel moet dezelfde naam hebben als de APK (base.apk + base.dm).
+                session.write("base.apk", apk)
+                profile?.let { session.write("base.dm", it) }
+                val intent = Intent(context, UpdateInstallReceiver::class.java).putExtra(EXTRA_WITH_PROFILE, profile != null)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
+            }
+        } catch (e: Exception) {
+            runCatching { installer.abandonSession(id) }
+            throw e
+        }
+    }
+
+    private fun PackageInstaller.Session.write(name: String, file: File) {
+        openWrite(name, 0, file.length()).use { out ->
+            file.inputStream().use { it.copyTo(out) }
+            fsync(out)
+        }
+    }
+
+    /** Resultaat van de installatiesessie (via [UpdateInstallReceiver]). */
+    fun onInstallStatus(intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val ready = installing
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                else intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                if (confirm != null) _launches.trySend(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else if (ready != null) _state.value = UpdateState.Failed("Installeren kon niet starten", ready.release)
+            }
+            // De app wordt nu vervangen door de nieuwe versie.
+            PackageInstaller.STATUS_SUCCESS -> { installing = null; _state.value = UpdateState.Idle }
+            // Geannuleerd in het venster van Android: gewoon weer kunnen kiezen.
+            PackageInstaller.STATUS_FAILURE_ABORTED -> { installing = null; if (ready != null) _state.value = ready }
+            else -> {
+                if (ready == null) return
+                if (intent.getBooleanExtra(EXTRA_WITH_PROFILE, false)) {
+                    scope.launch { install(ready, withProfile = false) }
+                } else {
+                    installing = null
+                    val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    _state.value = UpdateState.Failed("Installeren mislukt" + (detail?.let { " ($it)" } ?: ""), ready.release)
+                }
+            }
+        }
+    }
+
+    /** Start de installatie van Android voor het gedownloade bestand (reserve als een sessie niet lukt). */
     fun installIntent(file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
         return Intent(Intent.ACTION_VIEW)
@@ -204,7 +341,23 @@ class UpdateManager(
     fun reset() = _state.update { s -> if (s is UpdateState.Failed && s.release != null) UpdateState.Available(s.release) else UpdateState.Idle }
 
     companion object {
-        const val LATEST_URL = "https://api.github.com/repos/kwillems/Zeilersforum/releases/latest"
+        /** Standaard de releases op GitHub; om te testen te vervangen met -PupdateFeed=… (zie app/build.gradle.kts). */
+        val LATEST_URL: String = BuildConfig.UPDATE_FEED
+        private const val EXTRA_WITH_PROFILE = "metProfiel"
+        private const val MAX_PROFILE_SIZE = 1_000_000L
+        private val PROFILE_ENTRIES = setOf("primary.prof", "primary.profm")
+
+        /**
+         * Het snelheidsprofiel dat bij deze Android-versie past: "…_api31.dm" vanaf Android 12, "…_api28.dm"
+         * voor Android 9 t/m 11 (ander formaat). Ouder dan Android 9 kent dit niet.
+         */
+        fun pickProfile(names: List<String>, sdk: Int): String? {
+            if (sdk < 28) return null
+            return names.mapNotNull { n -> Regex("""_api(\d+)\.dm$""").find(n)?.groupValues?.get(1)?.toIntOrNull()?.let { it to n } }
+                .filter { it.first <= sdk }
+                .maxByOrNull { it.first }?.second
+        }
+
         const val AUTO_CHECK_INTERVAL = 24L * 60 * 60 * 1000
 
         /** Vergelijkt versies als 3.0.10 > 3.0.9. */
@@ -217,5 +370,12 @@ class UpdateManager(
             }
             return false
         }
+    }
+}
+
+/** Ontvangt het resultaat van de installatiesessie van een update. */
+class UpdateInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        (context.applicationContext as? nl.kwillems.zeilersforum.ZfApp)?.updates?.onInstallStatus(intent)
     }
 }

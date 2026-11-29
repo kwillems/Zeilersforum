@@ -1,0 +1,94 @@
+package nl.kwillems.zeilersforum.data
+
+import nl.kwillems.zeilersforum.data.ForumParser.url
+import org.jsoup.Jsoup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** De snelle varianten (zonder hele pagina's opnieuw in te lezen) moeten hetzelfde opleveren als voorheen. */
+class FastParsingTest {
+    private val base = "https://zeilersforum.nl/index.php/forum-125/index"
+    private val guestBox = """<div class="kcontainer" id="kprofilebox"><div class="k_guest"> Welkom, <b>Gasten</b> </div></div>"""
+    private val memberBox = """<div class="kcontainer" id="kprofilebox"><table class="kprofilebox"><tr><td class="kprofileboxcnt">
+        <img src="/images/comprofiler/tn123.jpg"><a href="/index.php/component/uddeim/">Persoonlijke berichten (2 nieuw)</a>
+        Welkom, <a href="/index.php/mijn-gegevens-mijn-menu-21/kwillems">kwillems</a></td></tr></table></div>"""
+
+    @Test fun quickLoginCheckMatchesFullCheck() {
+        for (html in listOf(guestBox, memberBox, guestBox + "<form></form>", memberBox + """<div class="kmsg-header"></div>""")) {
+            assertEquals(ForumParser.isLoggedIn(Jsoup.parse(html)), ForumParser.quickLoggedIn(html))
+        }
+        assertEquals(false, ForumParser.quickLoggedIn(guestBox))
+        assertEquals(true, ForumParser.quickLoggedIn(memberBox))
+        // Zonder profielblok (privéberichten, voorpagina) kan het zo niet: dan de volledige regel.
+        assertNull(ForumParser.quickLoggedIn("""<form><input name="passwd"></form>"""))
+        assertNull(ForumParser.quickLoggedIn("""<div data-id="kprofilebox"></div>"""))
+        assertFalse(ForumParser.isLoggedIn("""<form><input name="passwd"></form>"""))
+    }
+
+    @Test fun guestWordInTextIsNotAGuestBox() {
+        // "k_guest" als gewone tekst (bijvoorbeeld in een bericht) maakt je niet uitgelogd.
+        assertEquals(true, ForumParser.quickLoggedIn(memberBox + "<p>class k_guest</p>"))
+    }
+
+    @Test fun sessionInfoFromOneDocument() {
+        val info = ForumParser.sessionInfo(ForumParser.document(memberBox))
+        assertTrue(info.loggedIn)
+        assertEquals(2, info.pmUnread)
+        assertEquals("https://zeilersforum.nl/images/comprofiler/tn123.jpg", info.avatar)
+        val guest = ForumParser.sessionInfo(ForumParser.document(guestBox))
+        assertFalse(guest.loggedIn)
+        assertNull(guest.pmUnread)
+        assertNull(guest.avatar)
+    }
+
+    @Test fun fastUrlsMatchJsoup() {
+        val doc = Jsoup.parse(
+            """<a id="a" href="https://zeilersforum.nl/x?y=1&amp;z=2">a</a>
+               <a id="b" href="/index.php/forum-125/topic/12-x">b</a>
+               <a id="c" href="//uploads.example.com/f.jpg">c</a>
+               <a id="d" href="index.php?option=com_kunena">d</a>
+               <a id="e" href="http://www.zeilersforum.nl/media/x.png">e</a>
+               <a id="f" href="">f</a>""",
+            base,
+        )
+        for (id in listOf("a", "b", "c", "d", "e", "f")) {
+            val el = doc.getElementById(id)!!
+            assertEquals(id, el.absUrl("href"), el.url("href"))
+        }
+        assertEquals("https://zeilersforum.nl/index.php/forum-125/topic/12-x", doc.getElementById("b")!!.url("href"))
+    }
+
+    @Test fun newTopicAndReplyLinks() {
+        val list = ForumParser.parseTopics(
+            """<table id="kflattable"></table><a href="/index.php/x">x</a><a href="/index.php/forum/topic/create?catid=3">Nieuw</a>""", base,
+        )
+        assertEquals("https://zeilersforum.nl/index.php/forum/topic/create?catid=3", list.createUrl)
+        val topic = ForumParser.parseTopic(
+            """<table class="klist-actions"><tr><td><a href="/t/reply/quote/5">c</a><a href="/t/topic/reply/9">r</a></td></tr></table>
+               <div class="kmsg-header"><span class="kmsg-id-x"><a id="5">#5</a></span></div><table class="kmsg"><tr><td><div class="kmsgtext">Hoi</div></td></tr></table>""",
+            base,
+        )
+        assertEquals("https://zeilersforum.nl/t/topic/reply/9", topic.replyUrl)
+    }
+
+    @Test fun textCheck() {
+        assertFalse(ForumParser.hasText("<br>"))
+        assertFalse(ForumParser.hasText("&nbsp; <br/>"))
+        assertTrue(ForumParser.hasText("<b>Hoi</b>"))
+        assertTrue(ForumParser.hasText("&amp;"))
+    }
+
+    @Test fun loginLandsOnRequestedPage() {
+        val url = "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/recente-onderwerpen?sel=24&tmpl=component"
+        val ret = ForumRepository.cbReturn(url)
+        assertTrue(ret.startsWith("B:"))
+        assertEquals(url, String(java.util.Base64.getDecoder().decode(ret.removePrefix("B:"))))
+        // Zelfde vorm als het formulier van de site zelf: "B:" + base64 van "https://zeilersforum.nl/".
+        assertEquals("B:aHR0cHM6Ly96ZWlsZXJzZm9ydW0ubmwv", ForumRepository.cbReturn("https://zeilersforum.nl/"))
+        assertTrue(ForumRepository.landedOn("$url#1710804", url))
+        assertFalse(ForumRepository.landedOn("https://zeilersforum.nl/", url))
+    }
+}

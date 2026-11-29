@@ -22,7 +22,8 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Berichtveld
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
-- Updates: controleert (desgewenst dagelijks) de releases op GitHub, downloadt de nieuwe APK, controleert controlesom en sleutel en start de installatie
+- Updates: controleert (desgewenst dagelijks) de releases op GitHub, downloadt de nieuwe APK, controleert controlesom en sleutel en installeert hem met een snelheidsprofiel erbij (zie [Snelheid](#snelheid))
+- Snel: pagina's worden één keer ingelezen, de app wordt bij het bijwerken meteen naar machinecode vertaald, en je blijft ingelogd via "onthoud mij" (zie [Snelheid](#snelheid))
 
 ## Installeren
 De app staat niet in de Play Store. Je installeert hem één keer zelf; daarna werkt hij zichzelf bij.
@@ -44,12 +45,20 @@ Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naa
 1. Eens per dag kijkt de app bij het openen of er een nieuwe versie is (uit te zetten bij **Instellingen → Updates**; daar kun je ook zelf controleren). Is die er, dan staat bovenaan **Nieuwe versie x.y.z**. Tik erop.
 2. Tik op **Downloaden**. De app downloadt de nieuwe versie en controleert de controlesom en of hij met dezelfde sleutel is ondertekend.
 3. *Alleen de eerste keer:* tik op **Toestemming geven**, zet **Toestaan van deze bron** aan voor Zeilersforum en ga terug.
-4. Tik op **Installeren** en bevestig bij Android met **Updaten**. De app sluit, wordt bijgewerkt en je tikt op **Openen**. Instellingen en inlog blijven bewaard.
+4. Tik op **Installeren** en bevestig bij Android met **Updaten**. De app sluit en wordt bijgewerkt; open hem daarna weer. Instellingen en inlog blijven bewaard. (Tot en met versie 3.0.13 kreeg je na het bijwerken de knop **Openen**.)
 
 ## Bijwerken
 Nieuwe versies installeer je via **Instellingen → Updates** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
 
 **Let op bij de overstap naar het instelbare app-icoon** (na versie 3.0.5): de app krijgt standaard het icoon "Ballon". Op sommige toestellen haalt Android bij deze update de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest.
+
+## Snelheid
+Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo weinig mogelijk bij op te tellen.
+- **Eén keer inlezen.** Elke opgehaalde pagina wordt één keer ingelezen (op de achtergrond); daaruit komen de inhoud, of je ingelogd bent, het aantal ongelezen privéberichten en je avatar. Of een pagina ingelogd terugkwam, ziet de app direct aan de tekst.
+- **Snelle links.** Volledige adressen maken uit de links op een pagina gebeurt zonder Jsoups `absUrl()`, dat op Android zo'n 0,6 ms per link kost (een pagina heeft er honderden).
+- **Vooraf vertaald.** `app/src/main/baseline-prof.txt` noemt de code die Android meteen naar machinecode moet vertalen (de app, jsoup, OkHttp, Coil, coroutines). Bij het bouwen maakt Android Gradle daar ook `.dm`-bestanden (dex metadata) van. Die staan bij elke release (`…_api31.dm` voor Android 12+, `…_api28.dm` voor Android 9-11), en de updater installeert ze met de APK mee: dan vertaalt Android de app direct bij het bijwerken, in plaats van pas tijdens het nachtelijk onderhoud. Op een tablet maakt dat het inlezen van een pagina 5 à 10 keer sneller. Een kapot of ontbrekend profiel hindert de update niet.
+- **Ingelogd blijven.** Is je sessie bij de site verlopen, dan logt de site je bij het volgende verzoek zelf weer in met het "onthoud mij"-cookie. Krijgt de site twee verzoeken tegelijk met hetzelfde cookie, dan wist ze uit voorzorg alle onthoud-cookies van je account (ook die van je browser). Daarom gaat na een stilte eerst één verzoek alleen. Moet de app toch met je wachtwoord inloggen, dan stuurt de site je meteen door naar de pagina die je wilde zien.
+- **Vooruit ophalen.** Recent wordt al opgehaald terwijl de app opstart; een onderwerp, categorie of privébericht zodra je erop tikt (niet eerder: het forum markeert wat je ophaalt als gelezen). De laatst bekeken pagina's worden bewaard en meteen getoond terwijl de nieuwe versie binnenkomt.
 
 ## Bouwen
 - Kotlin, Jetpack Compose en Material 3 (Material You, donkere modus, edge-to-edge)
@@ -62,7 +71,10 @@ Vereist: JDK 21 en de Android SDK (platform `android-37.2`).
 ./gradlew assembleDebug      # testversie (nl.kwillems.zeilersforum.debug, naast de echte app)
 ./gradlew assembleRelease    # release-versie in app/build/outputs/apk/release/
 ./gradlew assembleRelease -PtestVersion=3.0.1   # om het updatemechanisme te testen
+./gradlew assembleRelease -PupdateFeed=http://127.0.0.1:8765/latest.json   # updates van een eigen testadres halen
 ```
+
+Bij een release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/release/baselineProfiles/` (`0/app-release.dm` → `zeilersforum_vX_api31.dm`, `1/app-release.dm` → `zeilersforum_vX_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
 
 ## Code
 | Bestand | Inhoud |
@@ -71,6 +83,7 @@ Vereist: JDK 21 en de Android SDK (platform `android-37.2`).
 | `data/ForumRepository.kt` | Pagina's ophalen, inloggen (Community Builder), reageren |
 | `data/PersistentCookieJar.kt` | Cookies bewaren zodat je ingelogd blijft |
 | `data/CredentialStore.kt` | Versleutelde opslag van gebruikersnaam en wachtwoord |
+| `data/UpdateManager.kt` | Nieuwe versies zoeken, downloaden, controleren en installeren (met snelheidsprofiel) |
 | `ui/screens/*` | De schermen |
 
 Verandert de website, dan hoeft meestal alleen `ForumParser.kt` aangepast te worden.

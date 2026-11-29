@@ -22,9 +22,13 @@ class PersistentCookieJar(context: Context) : CookieJar {
 
     private val prefs = context.getSharedPreferences("cookies", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
-    private val cookies = mutableListOf<Cookie>()
 
-    init {
+    /**
+     * Pas ingelezen bij het eerste verzoek (dat gebeurt op de achtergrond), niet al bij het opstarten
+     * van de app. Alleen gebruiken binnen synchronized-methodes.
+     */
+    private val cookies: MutableList<Cookie> by lazy(LazyThreadSafetyMode.NONE) {
+        val list = mutableListOf<Cookie>()
         prefs.getString(KEY, null)?.let { raw ->
             runCatching { json.decodeFromString<List<Stored>>(raw) }.getOrNull()?.forEach { s ->
                 val b = Cookie.Builder().name(s.name).value(s.value).path(s.path)
@@ -32,9 +36,10 @@ class PersistentCookieJar(context: Context) : CookieJar {
                 if (s.persistent) b.expiresAt(s.expiresAt)
                 if (s.secure) b.secure()
                 if (s.httpOnly) b.httpOnly()
-                cookies += b.build()
+                list += b.build()
             }
         }
+        list
     }
 
     @Synchronized

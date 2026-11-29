@@ -2,6 +2,7 @@ package nl.kwillems.zeilersforum.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -28,7 +29,8 @@ class ForumRepository(
     private val _loggedIn = MutableStateFlow(false)
     val loggedIn: StateFlow<Boolean> = _loggedIn
 
-    private val _username = MutableStateFlow(credentials.load()?.username)
+    // Zonder ontsleutelen (de sleutelkluis van Android is traag), zodat het opstarten niet hoeft te wachten.
+    private val _username = MutableStateFlow(credentials.username())
     val username: StateFlow<String?> = _username
 
     private val loginMutex = Mutex()
@@ -47,12 +49,26 @@ class ForumRepository(
         profilePrefs.edit().apply { if (url == null) remove(KEY_AVATAR) else putString(KEY_AVATAR, url) }.apply()
     }
 
-    private fun track(html: String) {
-        val loggedIn = ForumParser.isLoggedIn(html)
-        _loggedIn.value = loggedIn
-        _pmUnread.value = if (loggedIn) ForumParser.pmUnread(html) ?: _pmUnread.value else null
-        if (loggedIn) ForumParser.myAvatar(org.jsoup.Jsoup.parse(html, BASE))?.let(::setAvatar)
+    /** Werkt ingelogd, ongelezen privéberichten en avatar bij vanuit een al ingelezen pagina. */
+    private fun track(info: ForumParser.SessionInfo) {
+        _loggedIn.value = info.loggedIn
+        _pmUnread.value = if (info.loggedIn) info.pmUnread ?: _pmUnread.value else null
+        if (info.loggedIn) {
+            sessionAlive()
+            info.avatar?.let(::setAvatar)
+        }
     }
+
+    /**
+     * Leest een opgehaalde pagina één keer in (op de achtergrond), werkt daaruit de sessiegegevens bij
+     * en haalt er met [parse] de inhoud uit. Vroeger werd elke pagina vier à vijf keer ingelezen.
+     */
+    private suspend fun <T> parsed(html: String, url: String, parse: (org.jsoup.nodes.Document) -> T): T =
+        withContext(Dispatchers.Default) {
+            val doc = ForumParser.document(html, url)
+            track(ForumParser.sessionInfo(doc))
+            parse(doc)
+        }
 
     /** Zorgt dat de avatar bekend is (bijvoorbeeld na een update van de app). */
     suspend fun ensureAvatar() {
@@ -118,14 +134,54 @@ class ForumRepository(
 
     // ---------- HTTP ----------
 
+    /**
+     * "Onthoud mij": is de sessie bij de site verlopen, dan logt de site je bij het volgende verzoek weer
+     * in met het onthoud-cookie en geeft ze een nieuw cookie mee. Komen er dan twee verzoeken tegelijk met
+     * hetzelfde oude cookie, dan ziet Joomla dat als gestolen cookie en wist het álle onthoud-cookies van het
+     * account (ook die van de browser); daarna moest de app met het wachtwoord inloggen (3-4 s).
+     * Daarom gaat na een stilte eerst één verzoek alleen; de rest wacht tot dat met een vers cookie terug is.
+     */
+    private val sessionGate = Mutex()
+    @Volatile private var lastAlive = 0L
+
+    private fun sessionAlive() { lastAlive = System.currentTimeMillis() }
+
+    private fun sessionMayHaveExpired() =
+        System.currentTimeMillis() - lastAlive > SESSION_QUIET_MS && credentials.has()
+
+    private suspend fun <T> oneAtATimeAfterQuiet(block: suspend () -> T): T {
+        if (!sessionMayHaveExpired()) return block()
+        sessionGate.lock()
+        if (!sessionMayHaveExpired()) {
+            sessionGate.unlock()
+            return block()
+        }
+        try {
+            return block()
+        } finally {
+            sessionGate.unlock()
+        }
+    }
+
+    /** Antwoord van een forumpagina: ingelogd terug, dan is de sessie (weer) goed. */
+    private fun noteSession(html: String) {
+        if (ForumParser.quickLoggedIn(html) == true) sessionAlive()
+    }
+
     /** GET; bij een tijdelijke serverfout (5xx) wordt het na een korte pauze nog één keer geprobeerd. */
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         repeat(2) { attempt ->
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) return@withContext resp.body.string()
-                if (resp.code < 500 || attempt == 1) throw IOException("Server gaf ${resp.code}")
+            val html = oneAtATimeAfterQuiet {
+                client.newCall(req).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> resp.body.string().also(::noteSession)
+                        resp.code < 500 || attempt == 1 -> throw IOException("Server gaf ${resp.code}")
+                        else -> null
+                    }
+                }
             }
+            if (html != null) return@withContext html
             delay(800)
         }
         error("onbereikbaar")
@@ -136,9 +192,13 @@ class ForumRepository(
     /** POST; geeft de HTML en de uiteindelijke URL (na doorverwijzingen) terug. */
     private suspend fun postWithUrl(url: String, body: okhttp3.RequestBody): Pair<String, String> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Referer", url).post(body).build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful && resp.code !in 300..399) throw IOException("Server gaf ${resp.code}")
-            resp.body.string() to resp.request.url.toString()
+        oneAtATimeAfterQuiet {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code !in 300..399) throw IOException("Server gaf ${resp.code}")
+                val html = resp.body.string()
+                noteSession(html)
+                html to resp.request.url.toString()
+            }
         }
     }
 
@@ -161,10 +221,12 @@ class ForumRepository(
 
     private suspend fun fetchTopicList(url: String, needsLogin: Boolean): TopicsPage {
         val html = forumPage(url)
-        if (needsLogin && !ForumParser.isLoggedIn(html)) throw NotLoggedInException()
-        track(html)
+        val page = parsed(html, url) { doc ->
+            if (needsLogin && !ForumParser.isLoggedIn(doc)) throw NotLoggedInException()
+            ForumParser.parseTopics(doc, url)
+        }
         store(url, html)
-        return withContext(Dispatchers.Default) { ForumParser.parseTopics(html, url) }
+        return page
     }
 
     // ---------- Bewaarde pagina's (eerst tonen, dan verversen) ----------
@@ -216,15 +278,14 @@ class ForumRepository(
 
     suspend fun forumIndex(): List<Section> {
         val html = forumPage(INDEX_URL)
-        track(html)
+        val sections = parsed(html, INDEX_URL) { ForumParser.parseIndex(it, INDEX_URL) }
         store(INDEX_URL, html)
-        return withContext(Dispatchers.Default) { ForumParser.parseIndex(html, INDEX_URL) }
+        return sections
     }
 
     suspend fun search(query: String, titleOnly: Boolean, user: String, page: Int, period: SearchPeriod = SearchPeriod.ALL): SearchPage {
         val url = searchUrl(query, titleOnly, user, page, period)
-        val html = forumPage(url)
-        return withContext(Dispatchers.Default) { ForumParser.parseSearch(html, url) }
+        return parsed(forumPage(url), url) { ForumParser.parseSearch(it, url) }
     }
 
     // ---------- Vooraf ophalen (bij een tik, vóórdat het volgende scherm er is) ----------
@@ -246,8 +307,7 @@ class ForumRepository(
 
     private suspend fun fetchTopicPage(url: String): TopicPage {
         val html = forumPage(url)
-        val page = withContext(Dispatchers.Default) { ForumParser.parseTopic(html, url) }
-        track(html)
+        val page = parsed(html, url) { ForumParser.parseTopic(it, url) }
         if (page.posts.isNotEmpty()) {
             store(url, html)
             if (page.page >= page.totalPages) store(lastPageKey(url), html)
@@ -258,14 +318,23 @@ class ForumRepository(
 
     // ---------- Inloggen ----------
 
-    /** Logt in; gooit een [ForumException] met de melding van de site als het mislukt. */
-    suspend fun login(username: String, password: String) = loginMutex.withLock {
+    /** De pagina waar de site na het inloggen naartoe stuurde. */
+    class LoginResult(val html: String, val url: String)
+
+    /**
+     * Logt in; gooit een [ForumException] met de melding van de site als het mislukt.
+     * Na het inloggen stuurt de site je door naar [landing] (alleen het forumgedeelte); die pagina komt
+     * terug in het resultaat, zodat hij niet nog een keer opgehaald hoeft te worden.
+     */
+    suspend fun login(username: String, password: String, landing: String = componentUrl(RECENT_URL)): LoginResult = loginMutex.withLock {
         // Schone sessie, zodat altijd met het opgegeven account wordt ingelogd.
         cookies.clear()
         if (username.trim() != _username.value) pageCache?.clear()
-        val home = get("$BASE/")
-        val (action, hidden) = ForumParser.loginForm(home)
+        // Het losse inlogformulier (2 kB) in plaats van de voorpagina van de website (90 kB).
+        val (action, hidden) = ForumParser.loginForm(get(LOGIN_FORM_URL))
+            ?: ForumParser.loginForm(get("$BASE/"))
             ?: throw ForumException("Inlogformulier niet gevonden op de website")
+        hidden["return"] = cbReturn(landing)
         val form = FormBody.Builder().apply {
             hidden.forEach { (k, v) -> add(k, v) }
             add("username", username.trim())
@@ -273,7 +342,7 @@ class ForumRepository(
             add("remember", "yes")
             add("Submit", "")
         }.build()
-        val result = post(action, form)
+        val (result, finalUrl) = postWithUrl(action, form)
         val ok = ForumParser.isLoggedIn(result) || ForumParser.isLoggedIn(get("$BASE/"))
         if (!ok) {
             _loggedIn.value = false
@@ -283,8 +352,13 @@ class ForumRepository(
         if (_username.value != username.trim()) setAvatar(null)
         _username.value = username.trim()
         _loggedIn.value = true
-        ForumParser.myAvatar(org.jsoup.Jsoup.parse(result, BASE))?.let(::setAvatar)
-        if (_avatar.value == null) lookupAvatar(username.trim())
+        sessionAlive()
+        // De avatar komt ook mee met elke volgende pagina; alleen bij de allereerste keer hier zoeken.
+        if (_avatar.value == null) {
+            withContext(Dispatchers.Default) { ForumParser.myAvatar(ForumParser.document(result)) }?.let(::setAvatar)
+            if (_avatar.value == null) prefetchScope.launch { lookupAvatar(username.trim()) }
+        }
+        LoginResult(result, finalUrl)
     }
 
     /**
@@ -298,10 +372,23 @@ class ForumRepository(
      */
     private suspend fun forumPage(url: String): String = ForumParser.withoutComponent(getAsMember(componentUrl(url)))
 
-    private suspend fun getAsMember(url: String): String {
+    /**
+     * [landHere]: na opnieuw inloggen meteen op [url] laten uitkomen (één verzoek minder). Niet voor
+     * adressen die iets doen (zoals verwijderen).
+     */
+    private suspend fun getAsMember(url: String, landHere: Boolean = true): String {
         val html = get(url)
-        if (ForumParser.isLoggedIn(html) || credentials.load() == null) return html
-        return if (tryAutoLogin()) get(url) else html
+        if (ForumParser.isLoggedIn(html) || !credentials.has()) return html
+        return when (val r = tryAutoLogin(url.takeIf { landHere })) {
+            is Relogin.Done -> r.page ?: get(url)
+            Relogin.Failed -> html
+        }
+    }
+
+    private sealed interface Relogin {
+        /** Opnieuw ingelogd; [page] is de gevraagde pagina als die meteen meekwam, anders null. */
+        data class Done(val page: String?) : Relogin
+        data object Failed : Relogin
     }
 
     private val autoLoginMutex = Mutex()
@@ -311,16 +398,25 @@ class ForumRepository(
     /**
      * Opnieuw inloggen; laden er meerdere schermen tegelijk, dan logt er maar één in.
      * Na een mislukte poging (wachtwoord gewijzigd, geen verbinding) wordt het even niet opnieuw geprobeerd.
+     * Met [landing] stuurt de site je na het inloggen meteen door naar die pagina.
      */
-    private suspend fun tryAutoLogin(): Boolean {
-        val c = credentials.load() ?: return false
+    private suspend fun tryAutoLogin(landing: String? = null): Relogin {
+        if (!credentials.has()) return Relogin.Failed
         val asked = System.currentTimeMillis()
         return autoLoginMutex.withLock {
-            if (lastAutoLogin >= asked) return@withLock true
-            if (asked - lastAutoLoginFailure < 2 * 60_000) return@withLock false
-            runCatching { login(c.username, c.password) }.isSuccess.also {
-                if (it) lastAutoLogin = System.currentTimeMillis() else lastAutoLoginFailure = System.currentTimeMillis()
-            }
+            if (lastAutoLogin >= asked) return@withLock Relogin.Done(null)
+            if (asked - lastAutoLoginFailure < 2 * 60_000) return@withLock Relogin.Failed
+            val c = credentials.load() ?: return@withLock Relogin.Failed
+            runCatching { login(c.username, c.password, landing ?: componentUrl(RECENT_URL)) }.fold(
+                onSuccess = { r ->
+                    lastAutoLogin = System.currentTimeMillis()
+                    Relogin.Done(r.html.takeIf { landing != null && landedOn(r.url, landing) && ForumParser.quickLoggedIn(r.html) == true })
+                },
+                onFailure = {
+                    lastAutoLoginFailure = System.currentTimeMillis()
+                    Relogin.Failed
+                },
+            )
         }
     }
 
@@ -336,22 +432,27 @@ class ForumRepository(
 
     // ---------- Privéberichten (uddeIM) ----------
 
-    /** Haalt een pagina op waarvoor je ingelogd moet zijn; logt zo nodig eerst automatisch in. */
-    private suspend fun getLoggedIn(url: String): String {
-        var html = get(url)
-        if (!ForumParser.isLoggedIn(html)) {
-            if (!tryAutoLogin()) throw NotLoggedInException()
-            html = get(url)
+    /**
+     * Een pagina waarvoor je ingelogd moet zijn, één keer ingelezen (op de achtergrond); logt zo nodig
+     * eerst automatisch in. [parse] haalt de inhoud uit het ingelezen document.
+     */
+    private suspend fun <T> memberPage(url: String, parse: (org.jsoup.nodes.Document) -> T): T {
+        suspend fun load() = withContext(Dispatchers.Default) { ForumParser.document(get(url), url) }
+        var doc = load()
+        if (!ForumParser.isLoggedIn(doc)) {
+            if (tryAutoLogin() !is Relogin.Done) throw NotLoggedInException()
+            doc = load()
         }
-        track(html)
-        return html
+        return withContext(Dispatchers.Default) {
+            track(ForumParser.sessionInfo(doc))
+            parse(doc)
+        }
     }
 
     suspend fun pmList(box: PmBox, page: Int): PmPage {
         val task = if (box == PmBox.INBOX) "inbox" else "outbox"
         val url = "$PM_URL?task=$task" + if (page > 1) "&limit=20&start=${(page - 1) * 20}" else ""
-        val html = getLoggedIn(url)
-        return withContext(Dispatchers.Default) { ForumParser.parsePmList(html, url) }
+        return memberPage(url) { ForumParser.parsePmList(it, url) }
     }
 
     private fun pmUrl(id: String, box: PmBox) = "$PM_URL?task=${if (box == PmBox.INBOX) "show" else "showout"}&messageid=$id"
@@ -363,14 +464,12 @@ class ForumRepository(
 
     private suspend fun fetchPm(id: String, box: PmBox): PmMessage {
         val url = pmUrl(id, box)
-        val html = getLoggedIn(url)
-        return withContext(Dispatchers.Default) { ForumParser.parsePm(html, url) }
+        return memberPage(url) { ForumParser.parsePm(it, url) }
     }
 
     suspend fun pmNewForm(): PostForm {
         val url = "$PM_URL?task=new"
-        val html = getLoggedIn(url)
-        return withContext(Dispatchers.Default) { ForumParser.pmNewForm(html, url) }
+        return memberPage(url) { ForumParser.pmNewForm(it, url) }
     }
 
     /** Verstuurt een privébericht. [toName] alleen bij een nieuw bericht (bij beantwoorden staat de ontvanger in het formulier). */
@@ -383,18 +482,17 @@ class ForumRepository(
             addFormDataPart("addccinfo", "1")
             addFormDataPart("reply", "Verstuur")
         }.build()
-        val (html, _) = postWithUrl(form.postUrl, body)
-        ForumParser.pmSendError(html, text)?.let { throw ForumException(it) }
-        track(html)
+        val (html, finalUrl) = postWithUrl(form.postUrl, body)
+        parsed(html, finalUrl) { ForumParser.pmSendError(it, text) }?.let { throw ForumException(it) }
     }
 
     suspend fun pmDelete(id: String, box: PmBox) {
         val url = if (box == PmBox.INBOX) "$PM_URL?task=delete&messageid=$id&ret=top"
         else "$PM_URL?task=deletefromoutbox&messageid=$id&limit=20&start=0"
-        getLoggedIn(url)
+        memberPage(url) { }
     }
 
-    fun hasCredentials() = credentials.load() != null
+    fun hasCredentials() = credentials.has()
 
     // ---------- Reageren ----------
 
@@ -416,14 +514,16 @@ class ForumRepository(
             .header("Accept", "application/json")
             .post(body).build()
         suspend fun ask() = withContext(Dispatchers.IO) {
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("Server gaf ${resp.code}")
-                resp.body.string()
+            oneAtATimeAfterQuiet {
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) throw IOException("Server gaf ${resp.code}")
+                    resp.body.string()
+                }
             }
         }
         // Verlopen sessie: het forum geeft dan een leeg antwoord ("[]"); eerst opnieuw inloggen.
         val html = ForumParser.previewHtml(ask())
-            ?: (if (credentials.load() != null && tryAutoLogin()) ForumParser.previewHtml(ask()) else null)
+            ?: (if (tryAutoLogin() is Relogin.Done) ForumParser.previewHtml(ask()) else null)
             ?: throw ForumException("Voorbeeld niet beschikbaar")
         return withContext(Dispatchers.Default) { ForumParser.previewBlocks(html) }
     }
@@ -465,7 +565,7 @@ class ForumRepository(
 
     /** Verwijdert een eigen bericht via de link "Verwijder" (bevat het beveiligingstoken van de site). */
     suspend fun deletePost(deleteUrl: String) {
-        val html = getAsMember(deleteUrl)
+        val html = getAsMember(deleteUrl, landHere = false)
         debugDump?.invoke("verwijderd", withContext(Dispatchers.Default) { redact(html, deleteUrl) })
         if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
         ForumParser.deleteError(html)?.let { throw ForumException(it) }
@@ -572,7 +672,25 @@ class ForumRepository(
             }
         }
 
+        /**
+         * Doorsturen na het inloggen (Community Builder): "B:" + base64 van het adres, net als in het
+         * verborgen veld "return" van het inlogformulier zelf.
+         */
+        fun cbReturn(url: String): String = "B:" + java.util.Base64.getEncoder().encodeToString(url.toByteArray(Charsets.UTF_8))
+
+        /** Of het inloggen uitkwam op [landing] (zonder #anker vergeleken). */
+        fun landedOn(finalUrl: String, landing: String): Boolean =
+            finalUrl.substringBefore('#') == landing.substringBefore('#')
+
+        /**
+         * Na zo lang geen antwoord als lid kan de sessie verlopen zijn: dan eerst één verzoek alleen.
+         * Gemeten (nov. 2026): een sessie blijft bij de site minstens 31 minuten geldig; 15 is ruim veilig.
+         */
+        const val SESSION_QUIET_MS = 15 * 60_000L
+
         const val BASE = ForumParser.BASE
+        /** Alleen het inlogformulier van Community Builder. */
+        const val LOGIN_FORM_URL = "$BASE/index.php/cb-login?tmpl=component"
         const val RECENT_URL = "$BASE/index.php/forum-hoofdmenu-37/recente-onderwerpen"
         const val INDEX_URL = "$BASE/index.php/forum-125/index"
         const val SEARCH_URL = "$BASE/index.php/forum-hoofdmenu-37/zoeken"

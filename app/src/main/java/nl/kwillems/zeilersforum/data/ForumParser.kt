@@ -18,12 +18,13 @@ object ForumParser {
 
     private val NEW_COUNT = Regex("""\(\s*(\d+)\s+nieuw\s*\)""", RegexOption.IGNORE_CASE)
 
-    fun parseTopics(html: String, url: String): TopicsPage {
-        val doc = Jsoup.parse(html, url)
+    fun parseTopics(html: String, url: String): TopicsPage = parseTopics(document(html, url), url)
+
+    fun parseTopics(doc: Document, url: String): TopicsPage {
         val rows = doc.select("table#kflattable tr").filter { it.selectFirst("a.ktopic-title") != null }
         val topics = rows.mapNotNull { row ->
             val titleLink = row.selectFirst("a.ktopic-title") ?: return@mapNotNull null
-            val topicUrl = titleLink.absUrl("href")
+            val topicUrl = titleLink.url("href")
             // De site zet "(2 Nieuw)" achter de titel (sup.knewchar); los uitlezen en uit de titel halen.
             val newCount = NEW_COUNT.find(row.select("sup.knewchar").text())?.groupValues?.get(1)?.toIntOrNull()
                 ?: NEW_COUNT.find(titleLink.text())?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -43,7 +44,7 @@ object ForumParser {
                 lastPostBy = row.selectFirst("span.ktopic-latest-post a.kwho-user, span.ktopic-latest-post a[class^=kwho]")?.text().orEmpty(),
                 lastPostAt = row.selectFirst("span.ktopic-date")?.text().orEmpty(),
                 lastPostAgo = row.selectFirst("span.ktopic-date")?.attr("title").orEmpty(),
-                lastPostUrl = lastLink?.absUrl("href") ?: topicUrl,
+                lastPostUrl = lastLink?.url("href") ?: topicUrl,
                 hasAttachment = row.selectFirst("span.ktopicattach") != null,
                 newCount = newCount,
             )
@@ -55,7 +56,7 @@ object ForumParser {
             totalPages = total,
             perPage = perPage(doc, default = 40),
             subcategories = categoryRows(doc.select("table.kblocktable[id^=kcat] tr[id^=kcat]")),
-            createUrl = doc.select("a[href]").map { it.absUrl("href") }.firstOrNull { it.contains("/topic/create") || it.contains("layout=create") },
+            createUrl = doc.selectFirst("a[href*=/topic/create], a[href*=layout=create]")?.url("href"),
             title = doc.selectFirst("div.kheader h1 span, div.kheader h2 span")?.text()?.trim().orEmpty(),
             loggedIn = isLoggedIn(doc),
         )
@@ -63,12 +64,13 @@ object ForumParser {
 
     // ---------- Forumindex en categorieën ----------
 
-    fun parseIndex(html: String, url: String): List<Section> {
-        val doc = Jsoup.parse(html, url)
+    fun parseIndex(html: String, url: String): List<Section> = parseIndex(document(html, url), url)
+
+    fun parseIndex(doc: Document, @Suppress("UNUSED_PARAMETER") url: String): List<Section> {
         return doc.select("div.kblock[class*=kcategories-]").mapNotNull { block ->
             val head = block.selectFirst("div.kheader h1 a, div.kheader h2 a") ?: return@mapNotNull null
             val cats = categoryRows(block.select("table.kblocktable tr[id^=kcat]"))
-            if (cats.isEmpty()) null else Section(head.text(), head.absUrl("href"), cats)
+            if (cats.isEmpty()) null else Section(head.text(), head.url("href"), cats)
         }
     }
 
@@ -77,34 +79,35 @@ object ForumParser {
         val last = row.selectFirst("div.klatest-subject a")
         Category(
             name = link.text(),
-            url = link.absUrl("href"),
+            url = link.url("href"),
             description = row.selectFirst("div.kthead-desc")?.text().orEmpty(),
             topics = row.selectFirst("span.kcat-topics-number")?.text().orEmpty(),
             replies = row.selectFirst("span.kcat-replies-number")?.text().orEmpty(),
             lastTopic = last?.attr("title")?.substringAfter("onderwerp '")?.removeSuffix("'")?.ifBlank { null } ?: last?.text().orEmpty(),
             lastBy = row.selectFirst("div.klatest-subject-by a")?.text().orEmpty(),
             lastAgo = row.selectFirst("div.klatest-subject-by span[title]")?.attr("title").orEmpty(),
-            lastUrl = last?.absUrl("href"),
+            lastUrl = last?.url("href"),
             children = row.select("div.kcc-subcat a, .kcc-table a[href]")
                 .filter { it.text().isNotBlank() && !it.attr("href").contains("#") }
-                .map { it.text() to it.absUrl("href") }
+                .map { it.text() to it.url("href") }
                 .distinctBy { it.second },
         )
     }
 
     // ---------- Zoeken ----------
 
-    fun parseSearch(html: String, url: String): SearchPage {
-        val doc = Jsoup.parse(html, url)
+    fun parseSearch(html: String, url: String): SearchPage = parseSearch(document(html, url), url)
+
+    fun parseSearch(doc: Document, @Suppress("UNUSED_PARAMETER") url: String): SearchPage {
         val block = doc.selectFirst("div.ksearchresult")
         val results = block?.select("table:has(> thead tr.ksth)")?.mapNotNull { t ->
             val title = t.selectFirst("div.kresult-title a, span.kmsgtitle a") ?: return@mapNotNull null
             val date = t.selectFirst("span.kdate")
             SearchResult(
                 title = title.text(),
-                url = title.absUrl("href"),
+                url = title.url("href"),
                 author = t.selectFirst("li.kpost-username a, li.kpost-username")?.text().orEmpty(),
-                avatar = t.selectFirst("img.kavatar")?.absUrl("src")?.let(::fixUrl),
+                avatar = t.selectFirst("img.kavatar")?.url("src")?.let(::fixUrl),
                 date = date?.text().orEmpty(),
                 dateAgo = date?.attr("title").orEmpty(),
                 snippetHtml = t.selectFirst("div.kmsgtext")?.let { el ->
@@ -125,8 +128,9 @@ object ForumParser {
 
     // ---------- Een onderwerp ----------
 
-    fun parseTopic(html: String, url: String): TopicPage {
-        val doc = Jsoup.parse(html, url)
+    fun parseTopic(html: String, url: String): TopicPage = parseTopic(document(html, url), url)
+
+    fun parseTopic(doc: Document, url: String): TopicPage {
         val title = doc.selectFirst("div.kheader h1 span")?.text()?.removePrefix("Onderwerp:")?.trim()
             ?: doc.selectFirst("span.kmsgtitle")?.text().orEmpty()
 
@@ -154,7 +158,7 @@ object ForumParser {
             loggedIn = isLoggedIn(doc),
             readers = parseReaders(doc),
             forumName = forum?.text()?.trim().orEmpty(),
-            forumUrl = forum?.absUrl("href")?.let(::fixUrl),
+            forumUrl = forum?.url("href")?.let(::fixUrl),
         )
     }
 
@@ -184,7 +188,7 @@ object ForumParser {
         }
         // Soms staan de namen in hetzelfde element als de kop.
         if (links.isEmpty()) links += heading.parent()?.select("a[href]")?.filter { isProfileLink(it) }.orEmpty()
-        return links.map { a -> OnlineMember(a.text().trim(), fixUrl(a.absUrl("href")), roleOf(a)) }
+        return links.map { a -> OnlineMember(a.text().trim(), fixUrl(a.url("href")), roleOf(a)) }
             .filter { it.name.isNotBlank() }
             .distinctBy { it.name }
     }
@@ -209,15 +213,15 @@ object ForumParser {
         val attachments = table.select("div.kmsgattach ul.kfile-attach li").mapNotNull { li ->
             val a = li.selectFirst("a[href]") ?: return@mapNotNull null
             Attachment(
-                url = fixUrl(a.absUrl("href")),
-                thumb = li.selectFirst("img")?.absUrl("src")?.let(::fixUrl),
+                url = fixUrl(a.url("href")),
+                thumb = li.selectFirst("img")?.url("src")?.let(::fixUrl),
                 name = a.attr("title").ifBlank { a.text() }.trim(),
             )
         }
         return Post(
             id = id,
             author = table.selectFirst("li.kpost-username a, li.kpost-username")?.text().orEmpty(),
-            avatar = table.selectFirst("li.kpost-avatar img")?.absUrl("src")?.takeIf { it.isNotBlank() }?.let(::fixUrl),
+            avatar = table.selectFirst("li.kpost-avatar img")?.url("src")?.takeIf { it.isNotBlank() }?.let(::fixUrl),
             rank = table.selectFirst("li.kpost-userrank")?.text().orEmpty(),
             postCount = table.selectFirst("li.kpost-userposts")?.text()?.substringAfter(":")?.trim().orEmpty(),
             online = table.selectFirst("span.kbuttononline-yes") != null,
@@ -234,12 +238,12 @@ object ForumParser {
 
     /** Knop onder een bericht (Bewerk, Verwijder), herkenbaar aan het span erin. */
     private fun actionLink(table: Element, kind: String): String? =
-        table.select("a[href]").firstOrNull { it.selectFirst("span.$kind") != null }?.absUrl("href")?.takeIf { it.isNotBlank() }
+        table.select("a[href]").firstOrNull { it.selectFirst("span.$kind") != null }?.url("href")?.takeIf { it.isNotBlank() }
 
     /** Je eigen avatar uit het blok "Welkom, …" bovenaan forumpagina's (alleen als je bent ingelogd). */
     fun myAvatar(doc: Document): String? =
         doc.select("#kprofilebox img, table.kprofilebox img, td.kprofileboxcnt img")
-            .map { it.absUrl("src") }
+            .map { it.url("src") }
             .firstOrNull { it.isNotBlank() && !it.contains("/media/kunena/") }
             ?.let(::fixUrl)
 
@@ -249,7 +253,7 @@ object ForumParser {
         return doc.select("a.kwho-user, a[class^=kwho-]").firstOrNull { a ->
             a.selectFirst("img.kavatar") != null && a.attr("href").substringAfterLast('/').substringAfter('-').equals(username, true)
                 || a.attr("title").contains("$username's", true) && a.selectFirst("img.kavatar") != null
-        }?.selectFirst("img.kavatar")?.absUrl("src")?.let(::fixUrl)
+        }?.selectFirst("img.kavatar")?.url("src")?.let(::fixUrl)
     }
 
     /** Ingelogd als de pagina geen inlogformulier met wachtwoordveld meer toont. */
@@ -264,13 +268,33 @@ object ForumParser {
             doc.select("div.kmsg-header, table#kflattable, form").isNotEmpty()
     }
 
-    fun isLoggedIn(html: String): Boolean = isLoggedIn(Jsoup.parse(html, BASE))
+    fun isLoggedIn(html: String): Boolean = quickLoggedIn(html) ?: isLoggedIn(Jsoup.parse(html, BASE))
+
+    private val PROFILE_BOX = Regex("""(?<![\w-])id\s*=\s*["']kprofilebox["']""")
+    private val GUEST_CLASS = Regex("""(?<![\w-])class\s*=\s*["'][^"']*\bk_guest\b""")
+
+    /**
+     * Zelfde regel als [isLoggedIn], maar direct op de tekst: zonder de hele pagina in te lezen (dat kost
+     * op een tablet 50-150 ms). null als de pagina geen profielblok van het forum heeft.
+     */
+    fun quickLoggedIn(html: String): Boolean? =
+        if (!PROFILE_BOX.containsMatchIn(html)) null else !GUEST_CLASS.containsMatchIn(html)
+
+    /** Wat een forumpagina over je sessie zegt: ingelogd, ongelezen privéberichten en je eigen avatar. */
+    data class SessionInfo(val loggedIn: Boolean, val pmUnread: Int?, val avatar: String?)
+
+    fun sessionInfo(doc: Document): SessionInfo {
+        val loggedIn = isLoggedIn(doc)
+        return SessionInfo(loggedIn, if (loggedIn) pmUnread(doc) else null, if (loggedIn) myAvatar(doc) else null)
+    }
+
+    /** Leest een pagina in. Gebeurt per opgehaalde pagina maar één keer; alles wordt uit dat ene document gehaald. */
+    fun document(html: String, url: String = BASE): Document = Jsoup.parse(html, url)
 
     /** De knop "Reageer" bovenaan het onderwerp; die is er alleen als je bent ingelogd. */
     private fun findReplyUrl(doc: Document): String? {
-        fun pick(els: List<Element>) = els.map { it.absUrl("href") }
-            .firstOrNull { it.contains("/reply") && !it.contains("quote") }
-        return pick(doc.select("table.klist-actions a[href]")) ?: pick(doc.select("a[href]"))
+        fun pick(els: List<Element>) = els.firstOrNull { !it.attr("href").contains("quote") }?.url("href")
+        return pick(doc.select("table.klist-actions a[href*=/reply]")) ?: pick(doc.select("a[href*=/reply]"))
     }
 
     private fun pagination(doc: Document): Pair<Int, Int> {
@@ -322,6 +346,12 @@ object ForumParser {
     /** Opgemaakte tekst van het voorbeeld als blokken, zoals een bericht in een onderwerp. */
     fun previewBlocks(html: String): List<Block> = contentBlocks(Jsoup.parseBodyFragment(html, BASE).body())
 
+    private val TAG = Regex("<[^>]*>")
+
+    /** Of (vereenvoudigde) HTML zichtbare tekst bevat. */
+    internal fun hasText(html: String): Boolean =
+        org.jsoup.parser.Parser.unescapeEntities(html.replace(TAG, ""), false).isNotBlank()
+
     fun contentBlocks(root: Element): List<Block> {
         val out = mutableListOf<Block>()
         val buf = StringBuilder()
@@ -330,7 +360,7 @@ object ForumParser {
             val html = buf.toString()
                 .replace(Regex("^(\\s|<br\\s*/?>)+"), "")
                 .replace(Regex("(\\s|<br\\s*/?>)+$"), "")
-            if (Jsoup.parse(html).text().isNotBlank()) out += Block.Text(html)
+            if (hasText(html)) out += Block.Text(html)
             buf.setLength(0)
         }
 
@@ -344,12 +374,12 @@ object ForumParser {
                     node.tagName() == "img" && isSmiley(node) -> buf.append(smileyText(node))
                     node.tagName() == "img" -> {
                         flush()
-                        val src = node.absUrl("src")
+                        val src = node.url("src")
                         if (src.isNotBlank()) out += Block.Image(fixUrl(src), link?.let(::fixUrl))
                     }
                     node.tagName() == "iframe" -> {
                         flush()
-                        out += Block.Video(videoUrl(node.absUrl("src")))
+                        out += Block.Video(videoUrl(node.url("src")))
                     }
                     node.hasClass("kmsgtext-quote") || node.hasClass("uddeim-replyquote") || node.tagName() == "blockquote" -> {
                         flush()
@@ -361,7 +391,7 @@ object ForumParser {
                         table(node)?.let { out += it }
                     }
                     node.tagName() == "a" && containsBlock(node) -> {
-                        val href = node.absUrl("href")
+                        val href = node.url("href")
                         node.childNodes().forEach { walk(it, href.ifBlank { link }) }
                     }
                     containsBlock(node) -> {
@@ -372,8 +402,8 @@ object ForumParser {
                     else -> {
                         // Gewone inline/blokopmaak: links absoluut maken en als HTML doorgeven.
                         val copy = node.clone()
-                        copy.select("a[href]").forEach { it.attr("href", it.absUrl("href")) }
-                        if (copy.tagName() == "a") copy.attr("href", node.absUrl("href"))
+                        copy.select("a[href]").forEach { it.attr("href", it.url("href")) }
+                        if (copy.tagName() == "a") copy.attr("href", node.url("href"))
                         copy.select("img").forEach { img ->
                             if (isSmiley(img)) img.replaceWith(TextNode(smileyText(img))) else img.remove()
                         }
@@ -396,7 +426,7 @@ object ForumParser {
         val rows = node.select("> tr, > thead > tr, > tbody > tr, > tfoot > tr").map { tr ->
             tr.children().filter { it.tagName() == "td" || it.tagName() == "th" }.flatMap { td ->
                 val copy = td.clone()
-                copy.select("a[href]").forEach { it.attr("href", it.absUrl("href")) }
+                copy.select("a[href]").forEach { it.attr("href", it.url("href")) }
                 copy.select("img").forEach { img ->
                     if (isSmiley(img)) img.replaceWith(TextNode(smileyText(img))) else img.remove()
                 }
@@ -457,11 +487,12 @@ object ForumParser {
 
     fun pmUnread(html: String): Int? = pmUnread(Jsoup.parse(html, BASE))
 
-    fun parsePmList(html: String, url: String): PmPage {
-        val doc = Jsoup.parse(html, url)
+    fun parsePmList(html: String, url: String): PmPage = parsePmList(document(html, url), url)
+
+    fun parsePmList(doc: Document, @Suppress("UNUSED_PARAMETER") url: String): PmPage {
         if (doc.selectFirst("#uddeim") == null) {
             if (doc.selectFirst("input[name=passwd]") != null) throw NotLoggedInException()
-            throw ForumException(pageError(html) ?: "Privéberichten niet gevonden")
+            throw ForumException(pageError(doc) ?: "Privéberichten niet gevonden")
         }
         val rows = doc.select("#uddeim-overview tr").filter { tr ->
             tr.selectFirst("input[name=\"arcmes[]\"]")?.attr("value")?.matches(Regex("\\d+")) == true
@@ -473,7 +504,7 @@ object ForumParser {
             PmSummary(
                 id = tr.selectFirst("input[name=\"arcmes[]\"]")!!.attr("value"),
                 partner = who?.text() ?: tds.getOrNull(2)?.text().orEmpty(),
-                partnerUrl = who?.absUrl("href")?.let(::fixUrl),
+                partnerUrl = who?.url("href")?.let(::fixUrl),
                 partnerOnline = tds.getOrNull(2)?.selectFirst("img[src*=icon_online]") != null,
                 preview = (msg?.text() ?: tds.getOrNull(3)?.text()).orEmpty().trim(),
                 date = tds.getOrNull(4)?.text()?.trim().orEmpty(),
@@ -489,11 +520,12 @@ object ForumParser {
         return PmPage(items, current, maxOf(current, pages), total)
     }
 
-    fun parsePm(html: String, url: String): PmMessage {
-        val doc = Jsoup.parse(html, url)
+    fun parsePm(html: String, url: String): PmMessage = parsePm(document(html, url), url)
+
+    fun parsePm(doc: Document, url: String): PmMessage {
         val header = doc.selectFirst("div.uddeim-messageheader")
             ?: throw if (doc.selectFirst("input[name=passwd]") != null) NotLoggedInException()
-            else ForumException(pageError(html) ?: "Bericht niet gevonden")
+            else ForumException(pageError(doc) ?: "Bericht niet gevonden")
         val fromBox = header.selectFirst("div.uddeim-messagefrom")
         val who = fromBox?.selectFirst("a")
         val date = fromBox?.let { box ->
@@ -503,13 +535,13 @@ object ForumParser {
         val form = doc.selectFirst("form[name=sendeform]")?.let { f ->
             val fields = LinkedHashMap<String, String>()
             f.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
-            PostForm(postUrl = f.absUrl("action"), fields = fields, subject = "")
+            PostForm(postUrl = f.url("action"), fields = fields, subject = "")
         }
         return PmMessage(
             id = Regex("messageid=(\\d+)").find(url)?.groupValues?.get(1).orEmpty(),
             partner = who?.text().orEmpty(),
-            partnerUrl = who?.absUrl("href")?.let(::fixUrl),
-            avatar = header.selectFirst("img.uddeim-tn")?.absUrl("src")?.let(::fixUrl),
+            partnerUrl = who?.url("href")?.let(::fixUrl),
+            avatar = header.selectFirst("img.uddeim-tn")?.url("src")?.let(::fixUrl),
             date = date,
             blocks = body?.let { contentBlocks(it) }.orEmpty(),
             replyForm = form,
@@ -518,22 +550,24 @@ object ForumParser {
     }
 
     /** Het formulier voor een nieuw bericht. */
-    fun pmNewForm(html: String, url: String): PostForm {
-        val doc = Jsoup.parse(html, url)
+    fun pmNewForm(html: String, url: String): PostForm = pmNewForm(document(html, url), url)
+
+    fun pmNewForm(doc: Document, @Suppress("UNUSED_PARAMETER") url: String): PostForm {
         val f = doc.selectFirst("form[name=sendeform]")
             ?: throw if (doc.selectFirst("input[name=passwd]") != null) NotLoggedInException()
-            else ForumException(pageError(html) ?: "Formulier niet gevonden")
+            else ForumException(pageError(doc) ?: "Formulier niet gevonden")
         val fields = LinkedHashMap<String, String>()
         f.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
-        return PostForm(postUrl = f.absUrl("action"), fields = fields, subject = "")
+        return PostForm(postUrl = f.url("action"), fields = fields, subject = "")
     }
 
     /**
      * Na verzenden: geslaagd als het schrijfformulier niet opnieuw met onze tekst wordt getoond.
      * Geeft een foutmelding terug, of null als het gelukt is.
      */
-    fun pmSendError(html: String, sentText: String): String? {
-        val doc = Jsoup.parse(html, BASE)
+    fun pmSendError(html: String, sentText: String): String? = pmSendError(document(html), sentText)
+
+    fun pmSendError(doc: Document, sentText: String): String? {
         val area = doc.selectFirst("form[name=sendeform] textarea[name=pmessage]")
         if (area != null && area.text().trim().isNotEmpty() && sentText.trim().startsWith(area.text().trim().take(20))) {
             val msg = doc.select("#uddeim-m .uddeim-error, #uddeim-m div[style*=color], #uddeim-m b, #uddeim-m strong")
@@ -553,7 +587,7 @@ object ForumParser {
         if (form.selectFirst("input[name=passwd]") == null) return null
         val fields = LinkedHashMap<String, String>()
         form.select("input[type=hidden]").forEach { fields[it.attr("name")] = it.attr("value") }
-        return form.absUrl("action").ifBlank { "$BASE/index.php/cb-login" } to fields
+        return form.url("action").ifBlank { "$BASE/index.php/cb-login" } to fields
     }
 
     fun loginError(html: String): String? =
@@ -563,14 +597,15 @@ object ForumParser {
      * Het berichtformulier van Kunena (voor een reactie of een nieuw onderwerp).
      * Neemt verborgen velden en de gekozen waarden van keuzelijsten over.
      */
-    fun postForm(html: String, url: String, fallbackSubject: String): PostForm {
-        val doc = Jsoup.parse(html, url)
+    fun postForm(html: String, url: String, fallbackSubject: String): PostForm = postForm(document(html, url), url, fallbackSubject)
+
+    fun postForm(doc: Document, url: String, fallbackSubject: String): PostForm {
         val form = doc.selectFirst("form#postform, form[name=postform]")
             ?: doc.select("form").firstOrNull { it.selectFirst("textarea[name=message]") != null }
             ?: throw when {
                 // Gast: inlogveld van de website, of (alleen forumgedeelte) "Welkom, Gasten" in het profielblok.
                 doc.selectFirst("input[name=passwd]") != null || doc.selectFirst("div.k_guest") != null -> NotLoggedInException()
-                else -> ForumException(pageError(html) ?: "Formulier niet gevonden")
+                else -> ForumException(pageError(doc) ?: "Formulier niet gevonden")
             }
         val fields = LinkedHashMap<String, String>()
         form.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
@@ -595,14 +630,14 @@ object ForumParser {
                 id = id,
                 name = li.selectFirst("input[type=hidden][name='attachments[$id]']")?.attr("value")?.takeIf { it.isNotBlank() }
                     ?: link?.attr("title").orEmpty(),
-                url = link?.absUrl("href")?.let(::fixUrl).orEmpty(),
-                thumb = li.selectFirst("img")?.absUrl("src")?.takeIf { it.isNotBlank() }?.let(::fixUrl),
+                url = link?.url("href")?.let(::fixUrl).orEmpty(),
+                thumb = li.selectFirst("img")?.url("src")?.takeIf { it.isNotBlank() }?.let(::fixUrl),
             )
         }
         // De smileybalk: plaatjes die bij een tik hun code invoegen (kbbcode.insert), met de code in alt.
         val smileys = doc.select("img[onclick*=kbbcode]").mapNotNull { img ->
             val code = img.attr("alt").trim().ifBlank { img.attr("title").trim() }
-            val src = img.absUrl("src")
+            val src = img.url("src")
             if (code.isBlank() || src.isBlank()) null else Smiley(code, fixUrl(src))
         }.distinctBy { it.code }
         return PostForm(
@@ -635,10 +670,29 @@ object ForumParser {
         return Jsoup.parse(html).selectFirst("div.alert-error div.alert-message, div.alert-error")?.text()?.takeIf { it.isNotBlank() }
     }
 
-    fun pageError(html: String): String? =
-        Jsoup.parse(html).selectFirst("div.alert-error div.alert-message, div.alert-error, div.alert-message")?.text()
+    fun pageError(html: String): String? = pageError(Jsoup.parse(html))
+
+    fun pageError(doc: Document): String? =
+        doc.selectFirst("div.alert-error div.alert-message, div.alert-error, div.alert-message")?.text()
 
     // ---------- Hulpfuncties ----------
+
+    /**
+     * Volledig adres uit een attribuut (href, src, action). Jsoups absUrl() is op Android traag, zo'n
+     * 0,6 ms per link, omdat het telkens adressen via java.net.URL ontleedt; een pagina heeft er honderden.
+     * De links van het forum zijn vrijwel altijd al volledig of beginnen met "/", en dan is samenvoegen
+     * genoeg. Alle andere vormen gaan nog gewoon via absUrl().
+     */
+    fun Element.url(attr: String): String {
+        val v = attr(attr).trim()
+        return when {
+            v.isEmpty() -> absUrl(attr)  // zoals Jsoup: leeg = het adres van de pagina zelf (of "" zonder attribuut)
+            v.startsWith("https://", ignoreCase = true) || v.startsWith("http://", ignoreCase = true) -> v
+            v.startsWith("//") -> "https:$v"
+            v.startsWith("/") -> BASE + v
+            else -> absUrl(attr)
+        }
+    }
 
     fun topicId(url: String): String =
         Regex("/(\\d+)-[^/?#]*").findAll(url).lastOrNull()?.groupValues?.get(1) ?: url

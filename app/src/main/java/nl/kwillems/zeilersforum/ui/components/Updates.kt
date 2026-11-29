@@ -72,7 +72,8 @@ fun UpdateSection(app: ZfApp) {
                 when (val st = state) {
                     UpdateState.Checking -> "Bezig met controleren…"
                     is UpdateState.UpToDate -> "Je hebt de nieuwste versie" + lastCheckText(s.lastUpdateCheck)
-                    is UpdateState.Available, is UpdateState.Downloading, is UpdateState.ReadyToInstall -> "Er is een nieuwe versie"
+                    is UpdateState.Available, is UpdateState.Downloading, is UpdateState.ReadyToInstall,
+                    is UpdateState.Installing -> "Er is een nieuwe versie"
                     is UpdateState.Failed -> st.message
                     UpdateState.Idle -> "Tik om te controleren op een nieuwe versie" + lastCheckText(s.lastUpdateCheck)
                 },
@@ -103,6 +104,7 @@ fun UpdateSection(app: ZfApp) {
         is UpdateState.Available -> st.release
         is UpdateState.Downloading -> st.release
         is UpdateState.ReadyToInstall -> st.release
+        is UpdateState.Installing -> st.release
         is UpdateState.Failed -> st.release
         else -> null
     }
@@ -131,7 +133,8 @@ fun UpdateSection(app: ZfApp) {
                 }
                 is UpdateState.ReadyToInstall -> {
                     Text(
-                        "Gedownload en gecontroleerd (zelfde sleutel" + (if (release.sha256 != null) ", controlesom klopt" else "") + ").",
+                        "Gedownload en gecontroleerd (zelfde sleutel" + (if (release.sha256 != null) ", controlesom klopt" else "") +
+                            (if (st.profile != null) ", met snelheidsprofiel" else "") + ").",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -144,11 +147,20 @@ fun UpdateSection(app: ZfApp) {
                             Text("Toestemming geven")
                         }
                     }
-                    Button(onClick = { ctx.startActivity(app.updates.installIntent(st.file)) }, enabled = canInstall) {
+                    Button(onClick = { scope.launch { app.updates.install(st) } }, enabled = canInstall) {
                         Icon(Icons.Filled.InstallMobile, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Installeren")
                     }
+                }
+                is UpdateState.Installing -> {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Installeren… Android vraagt zo of je wilt bijwerken. Daarna sluit de app; open hem dan opnieuw.",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    // Voor als het venster van Android weg is zonder keuze (bijvoorbeeld met de thuisknop).
+                    TextButton(onClick = { scope.launch { app.updates.install(st.ready) } }) { Text("Opnieuw proberen") }
                 }
                 is UpdateState.Failed -> {
                     Text(st.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -172,6 +184,7 @@ fun UpdateBanner(app: ZfApp, onOpen: () -> Unit) {
         is UpdateState.Available -> st.release.version
         is UpdateState.Downloading -> st.release.version
         is UpdateState.ReadyToInstall -> st.release.version
+        is UpdateState.Installing -> st.release.version
         else -> null
     } ?: return
     OutlinedCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {

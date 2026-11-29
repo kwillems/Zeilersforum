@@ -187,6 +187,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Resultaat van het installeren van een update (installatiesessie) -->
+        <receiver
+            android:name=".data.UpdateInstallReceiver"
+            android:exported="false" />
         <!-- Deelt de gedownloade update met de installatie van Android -->
         <provider
             android:name="androidx.core.content.FileProvider"

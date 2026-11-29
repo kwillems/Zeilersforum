@@ -20,6 +20,22 @@ class CredentialStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
+    /** Sleutel uit de Android Keystore; opzoeken kost tijd, dus één keer per keer dat de app draait. */
+    @Volatile private var cachedKey: SecretKey? = null
+
+    /** Of er inloggegevens zijn opgeslagen (zonder ze te ontsleutelen). */
+    fun has(): Boolean = prefs.contains(KEY_USER) && prefs.contains(KEY_PASS)
+
+    /**
+     * Alleen de gebruikersnaam. Die is niet geheim en staat (sinds 3.0.14) ook onversleuteld opgeslagen,
+     * zodat de app bij het opstarten niet op de sleutelkluis hoeft te wachten.
+     */
+    fun username(): String? {
+        if (!has()) return null
+        prefs.getString(KEY_NAME, null)?.let { return it }
+        return load()?.username?.also { prefs.edit().putString(KEY_NAME, it).apply() }
+    }
+
     fun load(): Credentials? {
         val user = prefs.getString(KEY_USER, null) ?: return null
         val pass = prefs.getString(KEY_PASS, null) ?: return null
@@ -30,6 +46,7 @@ class CredentialStore(context: Context) {
         prefs.edit()
             .putString(KEY_USER, encrypt(credentials.username))
             .putString(KEY_PASS, encrypt(credentials.password))
+            .putString(KEY_NAME, credentials.username)
             .apply()
     }
 
@@ -38,6 +55,11 @@ class CredentialStore(context: Context) {
     }
 
     private fun key(): SecretKey {
+        cachedKey?.let { return it }
+        return loadOrCreateKey().also { cachedKey = it }
+    }
+
+    private fun loadOrCreateKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -71,5 +93,6 @@ class CredentialStore(context: Context) {
         const val IV_LEN = 12
         const val KEY_USER = "u"
         const val KEY_PASS = "p"
+        const val KEY_NAME = "name"
     }
 }

@@ -26,6 +26,11 @@ android {
         versionName = "3.0.13"
         // Alleen om het updatemechanisme te testen: ./gradlew assembleRelease -PtestVersion=3.0.1
         (project.findProperty("testVersion") as String?)?.let { versionName = it; versionCode = 1 }
+        // Waar de app naar nieuwe versies kijkt. Alleen om het updatemechanisme te testen te vervangen door
+        // een eigen adres met hetzelfde soort antwoord: -PupdateFeed=http://192.168.1.10:8765/latest.json
+        val updateFeed = project.findProperty("updateFeed") as String?
+            ?: "https://api.github.com/repos/kwillems/Zeilersforum/releases/latest"
+        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
     }
 
     signingConfigs {
