@@ -327,7 +327,14 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
 
 @Composable
 fun CategoryCard(c: Category, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    // Al ophalen zodra je de categorie aanraakt, niet pas bij loslaten (scheelt 0,1-0,3 s). Voor een lijst mag
+    // dat: die markeert niets als gelezen. In een lijst die scrolt, telt een aanraking pas als je niet gaat vegen.
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as nl.kwillems.zeilersforum.ZfApp
+    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    LaunchedEffect(interactions, c.url) {
+        interactions.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Press) app.prefetchCategory(c.url) }
+    }
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), interactionSource = interactions) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
