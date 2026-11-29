@@ -43,11 +43,15 @@ data class TopicState(
     val forumUrl: String? = null,
     /** Bericht waar de lijst naartoe moet scrollen ([SCROLL_TOP] = bovenaan); daarna weer null. */
     val scrollTo: String? = null,
-    /** Net teruggekeerd naar de opgeslagen leespositie: toon de melding met "Naar het begin". */
-    val resumed: Boolean = false,
     val loadingPrevious: Boolean = false,
     /** De laatste wijziging was een eerdere pagina bovenaan erbij (niet verversen): niet naar boven schuiven. */
     val grewAbove: Boolean = false,
+    /** Bericht waar naartoe gesprongen is (leesplek, eerste nieuwe bericht, link): de kop licht even op. */
+    val highlight: String? = null,
+    /** Waarom (bij [highlight]): "Hier was je", "Eerste nieuwe", "Jouw bericht" of "Gelinkt bericht". */
+    val highlightLabel: String? = null,
+    /** Berichten met dit nummer of hoger zijn nieuw (sinds je vorige bezoek); null = niet bekend. */
+    val newFrom: Long? = null,
 ) {
     /** Laagste geladen pagina; bij oud → nieuw kunnen de pagina's daarvoor nog worden geladen. */
     val firstLoadedPage: Int get() = loadedPages.minOrNull() ?: 1
@@ -79,13 +83,17 @@ class TopicViewModel(
     url: String,
     title: String,
     private val lastPageUrl: String?,
+    /** Aantal nieuwe berichten volgens de lijst waaruit je kwam; dan openen bij het eerste nieuwe bericht. */
+    private val newCount: Int = 0,
 ) : ViewModel() {
 
     private val baseUrl = ForumParser.baseTopicUrl(url)
-    private val linkStart = ForumParser.startOf(url)
+    private var linkStart = ForumParser.startOf(url)
     private val topicId = ForumParser.topicId(url)
     /** Berichtnummer uit de link (#1710580), om daar naartoe te springen. */
-    private val anchor = url.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+    /** Het eerste nieuwe bericht, als daar bij het openen naartoe is gesprongen. */
+    private var unreadAnchor: String? = null
+    private var anchor = url.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
     /** Op welke pagina elk geladen bericht staat, voor het onthouden van de leespositie. */
     private val postPage = mutableMapOf<String, Int>()
     private var firstLoad = true
@@ -105,6 +113,17 @@ class TopicViewModel(
                 _state.update { it.copy(order = order) }
                 val first = firstLoad
                 firstLoad = false
+                // Nieuwe berichten bij oud → nieuw: openen bij het eerste nieuwe bericht (adres van het forum zelf).
+                // Bij nieuw → oud staan die al bovenaan; dan gewoon bovenaan beginnen.
+                if (first && newCount > 0 && order == PostOrder.OLDEST_FIRST && linkStart == 0 && anchor == null) {
+                    app.forum.firstUnread(url)?.let { target ->
+                        linkStart = ForumParser.startOf(target)
+                        anchor = target.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                        unreadAnchor = anchor
+                        // Geen melding: het label "Eerste nieuwe" en de labels "Nieuw" laten het zien.
+                        if (anchor != null) _state.update { it.copy(newFrom = anchor?.toLongOrNull()) }
+                    }
+                }
                 // Bij de eerste keer openen (gewone link): verder waar je was gebleven, als dat is ingesteld.
                 val wanted = app.settings.settings.first().resumesFor(order)
                 val resume = if (first && wanted && linkStart == 0 && anchor == null)
@@ -165,7 +184,7 @@ class TopicViewModel(
                     else -> app.forum.cachedLastTopicPage(baseUrl)
                 }
                 if (cachedPage != null) {
-                    show(cachedPage, order, startPage, scrollTo, resuming, refreshing = true)
+                    show(cachedPage, order, startPage, scrollTo, resuming, refreshing = true, highlight = true)
                     shownTarget = _state.value.scrollTo ?: TopicState.SCROLL_TOP
                 }
             }
@@ -190,7 +209,7 @@ class TopicViewModel(
                 first
             }.onSuccess { page ->
                 if (page.loggedIn) app.topicsRead.tryEmit(topicId)
-                if (shownTarget == null) show(page, order, startPage, scrollTo, resuming, refreshing = false)
+                if (shownTarget == null) show(page, order, startPage, scrollTo, resuming, refreshing = false, highlight = initial)
                 else {
                     // De bewaarde versie stond er al (en er is al gescrold): alleen bijwerken, niet opnieuw springen.
                     val stillThere = shownTarget == TopicState.SCROLL_TOP || page.posts.any { it.id == shownTarget }
@@ -203,15 +222,19 @@ class TopicViewModel(
         }
     }
 
-    /** Zet een geladen (of bewaarde) pagina in de lijst, met scrollen en de melding "Verder waar je was gebleven". */
-    private fun show(page: TopicPage, order: PostOrder, startPage: Int?, scrollTo: String?, resuming: Boolean, refreshing: Boolean) {
+    /** Zet een geladen (of bewaarde) pagina in de lijst, met scrollen en (bij een sprong) het oplichten van het bericht. */
+    private fun show(
+        page: TopicPage, order: PostOrder, startPage: Int?, scrollTo: String?, resuming: Boolean, refreshing: Boolean,
+        /** Bij een sprong naar een bericht de kop even laten oplichten (niet bij verversen). */
+        highlight: Boolean = false,
+        /** Eigen uitleg bij het oplichten; anders afgeleid (leesplek, eerste nieuwe, link). */
+        label: String? = null,
+    ) {
         apply(page)
         remember(page)
         val next = if (order == PostOrder.NEWEST_FIRST) page.page - 1 else page.page + 1
         val target = scrollTo?.takeIf { t -> t == TopicState.SCROLL_TOP || t == TopicState.SCROLL_END || page.posts.any { p -> p.id == t } }
-        // Melding alleen als je niet toch al bij het begin (of het nieuwste) zou uitkomen.
-        val startOfList = if (order == PostOrder.NEWEST_FIRST) page.page >= page.totalPages else page.page <= 1
-        val showResumed = resuming && (!startOfList || (target != null && ordered(page, order).firstOrNull()?.id != target))
+        val jumpedTo = target?.takeIf { t -> highlight && t != TopicState.SCROLL_TOP && t != TopicState.SCROLL_END }
         _state.update {
             it.copy(
                 posts = ordered(page, order),
@@ -221,9 +244,15 @@ class TopicViewModel(
                 loading = false,
                 refreshing = refreshing,
                 scrollTo = target ?: if (startPage != null && scrollTo != null) TopicState.SCROLL_TOP else null,
-                resumed = showResumed || it.resumed,
+                highlight = jumpedTo ?: it.highlight,
+                highlightLabel = if (jumpedTo != null) label ?: when {
+                    resuming -> "Hier was je"
+                    jumpedTo == unreadAnchor -> "Eerste nieuwe"
+                    else -> "Gelinkt bericht"
+                } else it.highlightLabel,
             )
         }
+        updateNewFrom()
     }
 
     fun loadMore() {
@@ -247,6 +276,7 @@ class TopicViewModel(
                             loadingMore = false,
                         )
                     }
+                    updateNewFrom()
                 }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -277,6 +307,7 @@ class TopicViewModel(
                             grewAbove = true,
                         )
                     }
+                    updateNewFrom()
                 }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -304,12 +335,23 @@ class TopicViewModel(
         val p = app.forum.takePosted(baseUrl) ?: return false
         job?.cancel()
         val order = _state.value.order
-        show(p.page, order, startPage = null, scrollTo = p.focusPost ?: TopicState.SCROLL_TOP, resuming = false, refreshing = false)
+        show(p.page, order, startPage = null, scrollTo = p.focusPost ?: TopicState.SCROLL_TOP, resuming = false, refreshing = false, highlight = true, label = "Jouw bericht")
         return true
     }
 
     fun clearScroll() = _state.update { it.copy(scrollTo = null) }
-    fun clearResumed() = _state.update { it.copy(resumed = false) }
+    fun clearHighlight() = _state.update { it.copy(highlight = null, highlightLabel = null) }
+
+    /**
+     * Nieuw → oud: de nieuwe berichten zijn de [newCount] nieuwste. Zodra die geladen zijn (vanaf de laatste
+     * pagina), weet de app vanaf welk nummer ze "Nieuw" zijn.
+     */
+    private fun updateNewFrom() {
+        val s = _state.value
+        if (newCount <= 0 || s.order != PostOrder.NEWEST_FIRST || s.newFrom != null || s.totalPages !in s.loadedPages) return
+        val ids = s.posts.mapNotNull { it.id.toLongOrNull() }.sortedDescending()
+        if (ids.size >= newCount) _state.update { it.copy(newFrom = ids[newCount - 1]) }
+    }
 
     /** "Naar het begin" (oud → nieuw) of "Naar het nieuwste" (nieuw → oud): bovenaan de gewone startpagina. */
     fun toBeginning() {
@@ -374,12 +416,19 @@ class TopicViewModel(
          * De pagina die het topicscherm als eerste zal ophalen (dezelfde keuzes als in [load]),
          * zodat die al kan worden opgehaald zodra je een onderwerp aanraakt.
          */
-        suspend fun plannedFirstUrl(app: ZfApp, url: String, lastPageUrl: String?): String {
+        suspend fun plannedFirstUrl(app: ZfApp, url: String, lastPageUrl: String?, newCount: Int = 0): String {
             val base = ForumParser.baseTopicUrl(url)
             val start = ForumParser.startOf(url)
             if (start > 0) return "$base?start=$start"
             val hasAnchor = url.substringAfter('#', "").let { it.isNotEmpty() && it.all(Char::isDigit) }
             val s = app.settings.settings.first()
+            // Zelfde keuze als het scherm: bij nieuwe berichten (oud → nieuw) de pagina van het eerste nieuwe bericht.
+            if (!hasAnchor && newCount > 0 && s.postOrder == PostOrder.OLDEST_FIRST) {
+                app.forum.firstUnread(url)?.let { target ->
+                    val unreadStart = ForumParser.startOf(target)
+                    return if (unreadStart > 0) "$base?start=$unreadStart" else base
+                }
+            }
             if (!hasAnchor && s.resumesFor(s.postOrder)) {
                 app.readingPositions.get(ForumParser.topicId(url))?.let { return ForumParser.pageUrl(base, it.page, DEFAULT_PER_PAGE) }
             }

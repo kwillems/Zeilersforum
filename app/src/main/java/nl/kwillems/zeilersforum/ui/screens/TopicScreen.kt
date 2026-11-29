@@ -100,6 +100,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -196,21 +199,6 @@ fun TopicScreen(
         else state.posts.indexOfFirst { it.id == target }.takeIf { it >= 0 }?.let { listState.scrollToItem(if (it == 0) 0 else offset + it) }
         vm.clearScroll()
     }
-    LaunchedEffect(state.resumed) {
-        if (state.resumed) {
-            vm.clearResumed()
-            // In een eigen coroutine: het wissen van de vlag start dit effect opnieuw, de melding moet blijven.
-            scope.launch {
-                val r = snackbar.showSnackbar(
-                    "Verder waar je was gebleven",
-                    actionLabel = if (state.order == PostOrder.NEWEST_FIRST) "Naar het nieuwste" else "Naar het begin",
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Long,
-                )
-                if (r == SnackbarResult.ActionPerformed) vm.toBeginning()
-            }
-        }
-    }
     // Het bericht bovenaan het scherm onthouden (na even stilstaan, niet bij elke pixel).
     LaunchedEffect(listState) {
         snapshotFlow {
@@ -228,6 +216,13 @@ fun TopicScreen(
                 delay(800)
                 vm.rememberPosition(id)
             }
+        }
+    }
+    // De kop van het bericht waar naartoe gesprongen is, licht even op; daarna niet meer (ook niet bij terugscrollen).
+    LaunchedEffect(state.highlight) {
+        if (state.highlight != null) {
+            delay(5_000) // langer dan het labeltje erbij (4,5 s), zodat dat rustig kan vervagen
+            vm.clearHighlight()
         }
     }
     LaunchedEffect(state.notice) {
@@ -385,6 +380,9 @@ fun TopicScreen(
                             onEdit = post.editUrl?.let { url -> { onEdit(url, state.title) } },
                             onDelete = post.deleteUrl?.let { { vm.deletePost(post) } },
                             deleting = state.deleting == post.id,
+                            highlight = state.highlight == post.id,
+                            highlightLabel = state.highlightLabel.takeIf { state.highlight == post.id },
+                            isNew = state.newFrom?.let { from -> post.id.toLongOrNull()?.let { it >= from } } == true,
                             onOpenImages = onOpenImages,
                             modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
                         )
@@ -475,8 +473,40 @@ private fun PostCard(
     deleting: Boolean,
     onOpenImages: (List<String>, Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Even laten oplichten: hier ben je naartoe gesprongen. */
+    highlight: Boolean = false,
+    /** Waarom het oplicht ("Hier was je", "Eerste nieuwe", …); verschijnt even als labeltje. */
+    highlightLabel: String? = null,
+    /** Nieuw sinds je vorige bezoek: blijvend labeltje "Nieuw". */
+    isNew: Boolean = false,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    // Oplichten: zachte achtergrond in de accentkleur achter de kop, die in anderhalve seconde vervaagt.
+    // Staan animaties uit (toegankelijkheid), dan staat de kleur er even zonder beweging.
+    val glow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(highlight) {
+        if (!highlight) return@LaunchedEffect
+        glow.snapTo(1f)
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            delay(800)
+            glow.animateTo(0f, androidx.compose.animation.core.tween(1_500))
+        } else {
+            delay(2_000)
+            glow.snapTo(0f)
+        }
+    }
+    val glowColor = MaterialTheme.colorScheme.primary
+    // Het labeltje bij het oplichten: 4 seconden te lezen, dan vervagen.
+    val labelAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    var shownLabel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlight, highlightLabel) {
+        if (!highlight || highlightLabel == null) return@LaunchedEffect
+        shownLabel = highlightLabel
+        labelAlpha.snapTo(1f)
+        delay(4_000)
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) labelAlpha.animateTo(0f, androidx.compose.animation.core.tween(500))
+        else labelAlpha.snapTo(0f)
+    }
     if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -497,7 +527,20 @@ private fun PostCard(
 
     ElevatedCard(modifier) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.drawBehind {
+                    if (glow.value > 0f) {
+                        val pad = 8.dp.toPx()
+                        drawRoundRect(
+                            glowColor.copy(alpha = 0.30f * glow.value),
+                            topLeft = androidx.compose.ui.geometry.Offset(-pad, -pad),
+                            size = androidx.compose.ui.geometry.Size(size.width + 2 * pad, size.height + 2 * pad),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
+                        )
+                    }
+                },
+            ) {
                 Box {
                     if (post.avatar != null) {
                         AsyncImage(
@@ -525,7 +568,19 @@ private fun PostCard(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text("#${post.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                // Rechts, boven het nummer: daar is naast de avatar ruimte, dus de kop wordt niet hoger. Het labeltje
+                // bij een sprong vervaagt, maar houdt zijn plek, zodat er bij het verdwijnen niets verspringt.
+                Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                    val label = shownLabel
+                    if (isNew || label != null) Row(
+                        Modifier.padding(bottom = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (label != null) PostTag(label, filled = true, modifier = Modifier.graphicsLayer { alpha = labelAlpha.value })
+                        if (isNew) PostTag("Nieuw", filled = false)
+                    }
+                    Text("#${post.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                }
             }
             Spacer(Modifier.size(12.dp))
             PostContent(
@@ -615,4 +670,20 @@ private suspend fun stayAtEnd(listState: androidx.compose.foundation.lazy.LazyLi
     }
     stay.join()
     watch.cancel()
+}
+
+/** Klein labeltje in de kop van een bericht ("Nieuw", "Hier was je", …), in de accentkleur. */
+@Composable
+private fun PostTag(text: String, filled: Boolean, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = if (filled) c.onPrimary else c.primary,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .then(if (filled) Modifier.background(c.primary) else Modifier.border(1.dp, c.primary, RoundedCornerShape(6.dp)))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }

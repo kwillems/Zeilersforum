@@ -78,10 +78,10 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
      * Haalt de eerste pagina van een onderwerp alvast op bij een tik, zonder op het resultaat te wachten.
      * Niet al bij aanraken: het forum markeert een opgehaald onderwerp als gelezen.
      */
-    fun prefetchTopic(url: String, lastPageUrl: String?) {
+    fun prefetchTopic(url: String, lastPageUrl: String?, newCount: Int = 0) {
         appScope.launch {
             runCatching {
-                forum.prefetchTopicPage(nl.kwillems.zeilersforum.ui.screens.TopicViewModel.plannedFirstUrl(this@ZfApp, url, lastPageUrl))
+                forum.prefetchTopicPage(nl.kwillems.zeilersforum.ui.screens.TopicViewModel.plannedFirstUrl(this@ZfApp, url, lastPageUrl, newCount))
             }
         }
     }

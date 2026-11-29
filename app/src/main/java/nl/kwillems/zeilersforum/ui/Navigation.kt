@@ -31,7 +31,7 @@ import nl.kwillems.zeilersforum.ui.screens.HomeScreen
 import nl.kwillems.zeilersforum.ui.screens.TopicListViewModel
 
 @Serializable object TopicsRoute
-@Serializable data class TopicRoute(val url: String, val title: String = "", val lastPageUrl: String? = null)
+@Serializable data class TopicRoute(val url: String, val title: String = "", val lastPageUrl: String? = null, val newCount: Int = 0)
 @Serializable data class ImagesRoute(val index: Int)
 @Serializable data class ReplyRoute(val replyUrl: String, val topicTitle: String, val quote: String? = null, val newTopic: Boolean = false, val edit: Boolean = false)
 @Serializable data class CategoryRoute(val url: String, val title: String)
@@ -52,9 +52,9 @@ fun ZfNavHost(app: ZfApp, deepLink: String?, onDeepLinkHandled: () -> Unit) {
     val nav = rememberNavController()
 
     // Bij elke tik meteen beginnen met ophalen, nog voordat het volgende scherm er is (scheelt ~0,5 s).
-    fun openTopic(url: String, title: String = "", last: String? = null) {
-        app.prefetchTopic(url, last)
-        nav.navigate(TopicRoute(url, title, last))
+    fun openTopic(url: String, title: String = "", last: String? = null, newCount: Int = 0) {
+        app.prefetchTopic(url, last, newCount)
+        nav.navigate(TopicRoute(url, title, last, newCount))
     }
     fun openCategory(url: String, name: String) {
         app.prefetchCategory(url)
@@ -79,7 +79,7 @@ fun ZfNavHost(app: ZfApp, deepLink: String?, onDeepLinkHandled: () -> Unit) {
         composable<TopicsRoute> {
             HomeScreen(
                 app = app,
-                onOpenTopic = { url, title, last -> openTopic(url, title, last) },
+                onOpenTopic = { url, title, last, newCount -> openTopic(url, title, last, newCount) },
                 onOpenCategory = { c -> openCategory(c.url, c.name) },
                 onSettings = { nav.navigate(SettingsRoute) },
                 onLogin = { nav.navigate(LoginRoute) },
@@ -121,14 +121,14 @@ fun ZfNavHost(app: ZfApp, deepLink: String?, onDeepLinkHandled: () -> Unit) {
                 refreshRequest = entry.savedStateHandle.getStateFlow(REFRESH_KEY, false),
                 onRefreshHandled = { entry.savedStateHandle[REFRESH_KEY] = false },
                 onBack = { nav.popBackStack() },
-                onOpenTopic = { t -> openTopic(t.url, t.title, t.lastPostUrl) },
+                onOpenTopic = { t -> openTopic(t.url, t.title, t.lastPostUrl, t.newCount) },
                 onOpenCategory = { c -> openCategory(c.url, c.name) },
                 onNewTopic = { create, name -> nav.navigate(ReplyRoute(create, name, null, newTopic = true)) },
             )
         }
         composable<TopicRoute> { entry ->
             val route = entry.toRoute<TopicRoute>()
-            val vm = viewModel { TopicViewModel(app, route.url, route.title, route.lastPageUrl) }
+            val vm = viewModel { TopicViewModel(app, route.url, route.title, route.lastPageUrl, route.newCount) }
             val refresh = entry.savedStateHandle.getStateFlow(REFRESH_KEY, false)
             TopicScreen(
                 vm = vm,

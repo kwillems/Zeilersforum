@@ -2,6 +2,7 @@ package nl.kwillems.zeilersforum.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -295,6 +296,37 @@ class ForumRepository(
     private val topicPrefetch = Prefetched<TopicPage>()
     private val listPrefetch = Prefetched<TopicsPage>()
     private val pmPrefetch = Prefetched<PmMessage>()
+
+    // ---------- Eerste ongelezen bericht ----------
+
+    private val noRedirects by lazy { client.newBuilder().followRedirects(false).build() }
+    private val unreadLookups = mutableMapOf<String, Pair<Long, kotlinx.coroutines.Deferred<String?>>>()
+
+    /**
+     * Adres van het eerste ongelezen bericht van een onderwerp volgens het forum, zoals
+     * "…/609339-x?start=925#1711013", of null. Het forum stuurt ".../unread" daarnaartoe door; de app
+     * vraagt alleen die doorverwijzing op (±0,2 s), niet de pagina zelf. Gedeeld tussen de tik en het scherm.
+     */
+    suspend fun firstUnread(topicUrl: String): String? {
+        val base = ForumParser.baseTopicUrl(topicUrl)
+        val lookup = synchronized(unreadLookups) {
+            val now = System.currentTimeMillis()
+            unreadLookups.entries.removeAll { now - it.value.first > 20_000 }
+            unreadLookups.getOrPut(base) {
+                now to prefetchScope.async { runCatching { fetchFirstUnread(base) }.getOrNull() }
+            }.second
+        }
+        return lookup.await()
+    }
+
+    private suspend fun fetchFirstUnread(base: String): String? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/unread").header("User-Agent", USER_AGENT).build()
+        val location = oneAtATimeAfterQuiet {
+            noRedirects.newCall(req).execute().use { resp -> if (resp.code in 300..399) resp.header("Location") else null }
+        } ?: return@withContext null
+        req.url.resolve(location)?.toString()?.let(ForumParser::fixUrl)
+            ?.takeIf { ForumParser.topicId(it) == ForumParser.topicId(base) }
+    }
 
     /** Begint alvast met een pagina van een onderwerp; [topicPage] pakt het resultaat op. */
     fun prefetchTopicPage(url: String) = topicPrefetch.start(url, prefetchScope) { fetchTopicPage(url) }

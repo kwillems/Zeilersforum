@@ -7,10 +7,12 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 ## Functies
 - Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan / zelf gestart)
 - Nieuw onderwerp starten vanuit een categorie
-- Onderwerpen lezen met foto's, citaten, smileys (als emoji), video-links en bijlagen
+- Onderwerpen lezen met foto's, citaten, tabellen, smileys (als emoji), video-links en bijlagen
 - Volgorde van berichten instelbaar: **oud → nieuw** of **nieuw → oud** (knop ⇅ in een onderwerp, of via Instellingen)
-- Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was, met "Naar het begin" of "Naar het nieuwste"; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Berichten sorteren (standaard alleen bij oud → nieuw). Links naar een bepaald bericht springen naar dat bericht
-- Naar een bepaalde pagina springen, of met de pijl linksonder in één keer naar het einde van een onderwerp (ook bij heel lange onderwerpen)
+- Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Berichten sorteren (standaard alleen bij oud → nieuw). Links naar een bepaald bericht springen naar dat bericht
+- Nieuwe berichten: heeft een onderwerp nieuwe berichten, dan opent het (bij oud → nieuw) bij het eerste nieuwe bericht, en krijgen alle nieuwe berichten het label "Nieuw"
+- Na een sprong licht de kop van het bericht even op, met een labeltje dat zegt waarom: "Hier was je", "Eerste nieuwe", "Jouw bericht" of "Gelinkt bericht"
+- Naar een bepaalde pagina springen, of met de pijlen linksonder in één keer naar het begin of het einde van een onderwerp (ook bij heel lange onderwerpen)
 - Threads verbergen: zet het aan onder Instellingen → Threads verbergen; dan staat er bij elke thread in Recent, Forum en Mijn een knop (doorgestreept oog) om die weg te halen, met "Ongedaan maken". Onder Instellingen zie je welke threads verborgen zijn en kun je ze weer tonen
 - Fotoviewer met zoomen en vegen
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)

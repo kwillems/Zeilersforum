@@ -105,7 +105,7 @@ private enum class Tab(val label: String, val icon: ImageVector, val selectedIco
 @Composable
 fun HomeScreen(
     app: ZfApp,
-    onOpenTopic: (url: String, title: String, lastPageUrl: String?) -> Unit,
+    onOpenTopic: (url: String, title: String, lastPageUrl: String?, newCount: Int) -> Unit,
     onOpenCategory: (Category) -> Unit,
     onSettings: () -> Unit,
     onLogin: () -> Unit,
@@ -129,7 +129,7 @@ fun HomeScreen(
             app.updates.check(quiet = true)
         }
     }
-    val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl) }
+    val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
     // ViewModels worden pas aangemaakt (en laden pas) als het tabblad voor het eerst wordt geopend.
     NavigationSuiteScaffold(
@@ -201,7 +201,7 @@ fun HomeScreen(
             }
             Tab.SEARCH -> TabScaffold("Zoeken", actions) { mod ->
                 val searchVm = viewModel(key = "search") { SearchViewModel(app) }
-                SearchContent(searchVm, onOpen = { r -> onOpenTopic(r.url, r.title, null) }, modifier = mod)
+                SearchContent(searchVm, onOpen = { r -> onOpenTopic(r.url, r.title, null, 0) }, modifier = mod)
             }
             Tab.MESSAGES -> TabScaffold(
                 "Privéberichten", actions,
