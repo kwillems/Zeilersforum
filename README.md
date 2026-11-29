@@ -74,7 +74,7 @@ Vereist: JDK 21 en de Android SDK (platform `android-37.2`).
 ./gradlew assembleRelease -PupdateFeed=http://127.0.0.1:8765/latest.json   # updates van een eigen testadres halen
 ```
 
-Bij een release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/release/baselineProfiles/` (`0/app-release.dm` → `zeilersforum_vX_api31.dm`, `1/app-release.dm` → `zeilersforum_vX_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
+Bij een release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/release/baselineProfiles/` (`0/app-release.dm` → `zeilersforum-x.y.z_api31.dm`, `1/app-release.dm` → `zeilersforum-x.y.z_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
 
 ## Code
 | Bestand | Inhoud |
