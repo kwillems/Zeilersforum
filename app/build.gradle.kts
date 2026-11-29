@@ -22,8 +22,8 @@ android {
         applicationId = "nl.kwillems.zeilersforum"
         minSdk = 26
         targetSdk = 37
-        versionCode = 314
-        versionName = "3.0.14"
+        versionCode = 315
+        versionName = "3.0.15"
         // Alleen om het updatemechanisme te testen: ./gradlew assembleRelease -PtestVersion=3.0.1
         (project.findProperty("testVersion") as String?)?.let { versionName = it; versionCode = 1 }
         // Waar de app naar nieuwe versies kijkt. Alleen om het updatemechanisme te testen te vervangen door
