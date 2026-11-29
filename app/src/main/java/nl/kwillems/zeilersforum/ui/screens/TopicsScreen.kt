@@ -86,7 +86,18 @@ class TopicListViewModel(
     val state: StateFlow<TopicListState> = _state
     private var job: Job? = null
 
-    init { refresh(initial = true) }
+    init {
+        refresh(initial = true)
+        // Net gelezen onderwerp: teller meteen weg, zonder de hele lijst opnieuw op te halen.
+        viewModelScope.launch {
+            app.topicsRead.collect { id ->
+                _state.update { st ->
+                    if (st.topics.none { it.id == id && it.newCount > 0 }) st
+                    else st.copy(topics = st.topics.map { if (it.id == id) it.copy(newCount = 0) else it })
+                }
+            }
+        }
+    }
 
     /** Andere lijst tonen (bijvoorbeeld "Gestart" ↔ "Deelgenomen"). */
     fun switchTo(url: String) {

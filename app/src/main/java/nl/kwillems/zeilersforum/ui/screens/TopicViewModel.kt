@@ -189,6 +189,7 @@ class TopicViewModel(
                 }
                 first
             }.onSuccess { page ->
+                if (page.loggedIn) app.topicsRead.tryEmit(topicId)
                 if (shownTarget == null) show(page, order, startPage, scrollTo, resuming, refreshing = false)
                 else {
                     // De bewaarde versie stond er al (en er is al gescrold): alleen bijwerken, niet opnieuw springen.

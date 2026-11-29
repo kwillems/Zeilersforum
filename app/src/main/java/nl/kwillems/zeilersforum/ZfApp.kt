@@ -32,6 +32,12 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     lateinit var hiddenTopics: nl.kwillems.zeilersforum.data.HiddenTopics
         private set
 
+    /**
+     * Onderwerpen die je als lid net hebt geopend (id). Het forum telt de berichten daarin dan als gelezen;
+     * de lijsten die al openstaan (Recent, categorie, Mijn) zetten hun teller "N nieuw" daarom meteen op 0.
+     */
+    val topicsRead = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
     override fun onCreate() {
         super.onCreate()
         cookies = PersistentCookieJar(this)
