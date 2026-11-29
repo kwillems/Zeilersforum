@@ -125,6 +125,8 @@ fun TopicScreen(
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    /** Houdt de lijst na "Naar het einde" even onderaan; stopt bij een andere sprong (zoals naar het begin). */
+    val stayAtEndJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var menu by remember { mutableStateOf(false) }
     var pagePicker by remember { mutableStateOf(false) }
 
@@ -177,12 +179,18 @@ fun TopicScreen(
         val target = state.scrollTo ?: return@LaunchedEffect
         if (state.posts.isEmpty()) return@LaunchedEffect
         val offset = if (state.readers.isNotEmpty() && !state.hasEarlier) 1 else 0
-        if (target == TopicState.SCROLL_TOP) listState.scrollToItem(0)
+        if (target != TopicState.SCROLL_END) stayAtEndJob.value?.cancel()
+        if (target == TopicState.SCROLL_TOP) {
+            listState.scrollToItem(0)
+            // Ook de kop (titel, aantal pagina's, "Leest mee") weer uitklappen: echt bovenaan.
+            scroll.state.heightOffset = 0f
+        }
         // Voorbij het laatste item: de lijst stopt vanzelf bij het einde. Foto's die daarna nog binnenkomen,
         // maken berichten hoger; daarom nog even onderaan blijven, tot je zelf scrolt.
         else if (target == TopicState.SCROLL_END) {
             listState.scrollToItem(offset + state.posts.size + 1)
-            scope.launch { stayAtEnd(listState) }
+            stayAtEndJob.value?.cancel()
+            stayAtEndJob.value = scope.launch { stayAtEnd(listState) }
         }
         // Is het het eerste bericht van de lijst, dan helemaal bovenaan (met "Leest mee" erboven in beeld).
         else state.posts.indexOfFirst { it.id == target }.takeIf { it >= 0 }?.let { listState.scrollToItem(if (it == 0) 0 else offset + it) }
@@ -411,9 +419,11 @@ fun TopicScreen(
             ) {
                 if (showTop) FilledTonalIconButton(
                     onClick = {
+                        stayAtEndJob.value?.cancel()
                         if (!state.hasEarlier) scope.launch {
-                            // Het begin is al geladen: erheen scrollen (bij een lange weg in één keer).
+                            // Het begin is al geladen: erheen scrollen (bij een lange weg in één keer), en de kop weer uitklappen.
                             if (listState.firstVisibleItemIndex > 30) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                            scroll.state.heightOffset = 0f
                         } else vm.toBeginning()
                     },
                 ) { Icon(Icons.Filled.KeyboardArrowUp, "Naar het begin") }
