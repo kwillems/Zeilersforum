@@ -53,6 +53,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import coil3.compose.SubcomposeAsyncImage
 import nl.kwillems.zeilersforum.data.Block
@@ -88,7 +89,7 @@ fun HtmlText(html: String, modifier: Modifier = Modifier, maxLines: Int = Int.MA
         )
     }
     Text(
-        text, style = MaterialTheme.typography.bodyLarge, modifier = modifier,
+        text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), modifier = modifier,
         maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }
