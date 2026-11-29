@@ -46,6 +46,8 @@ data class TopicState(
     /** Net teruggekeerd naar de opgeslagen leespositie: toon de melding met "Naar het begin". */
     val resumed: Boolean = false,
     val loadingPrevious: Boolean = false,
+    /** De laatste wijziging was een eerdere pagina bovenaan erbij (niet verversen): niet naar boven schuiven. */
+    val grewAbove: Boolean = false,
 ) {
     /** Laagste geladen pagina; bij oud → nieuw kunnen de pagina's daarvoor nog worden geladen. */
     val firstLoadedPage: Int get() = loadedPages.minOrNull() ?: 1
@@ -63,6 +65,8 @@ data class TopicState(
 
     companion object {
         const val SCROLL_TOP = "#top"
+        /** Helemaal onderaan de lijst (het einde van het onderwerp). */
+        const val SCROLL_END = "#end"
     }
 }
 
@@ -203,7 +207,7 @@ class TopicViewModel(
         apply(page)
         remember(page)
         val next = if (order == PostOrder.NEWEST_FIRST) page.page - 1 else page.page + 1
-        val target = scrollTo?.takeIf { t -> t == TopicState.SCROLL_TOP || page.posts.any { p -> p.id == t } }
+        val target = scrollTo?.takeIf { t -> t == TopicState.SCROLL_TOP || t == TopicState.SCROLL_END || page.posts.any { p -> p.id == t } }
         // Melding alleen als je niet toch al bij het begin (of het nieuwste) zou uitkomen.
         val startOfList = if (order == PostOrder.NEWEST_FIRST) page.page >= page.totalPages else page.page <= 1
         val showResumed = resuming && (!startOfList || (target != null && ordered(page, order).firstOrNull()?.id != target))
@@ -211,6 +215,7 @@ class TopicViewModel(
             it.copy(
                 posts = ordered(page, order),
                 loadedPages = setOf(page.page),
+                grewAbove = false,
                 nextPage = next.takeIf { n -> n in 1..page.totalPages },
                 loading = false,
                 refreshing = refreshing,
@@ -268,6 +273,7 @@ class TopicViewModel(
                             posts = ordered(page, it.order).filter { p -> p.id !in known } + it.posts,
                             loadedPages = it.loadedPages + page.page,
                             loadingPrevious = false,
+                            grewAbove = true,
                         )
                     }
                 }
@@ -309,6 +315,17 @@ class TopicViewModel(
         val order = _state.value.order
         if (order == PostOrder.NEWEST_FIRST) load(order, initial = true, scrollTo = TopicState.SCROLL_TOP)
         else load(order, initial = true, startPage = 1, scrollTo = TopicState.SCROLL_TOP)
+    }
+
+    /**
+     * Naar het einde van het onderwerp: bij oud → nieuw de laatste pagina (het nieuwste bericht), bij nieuw → oud
+     * de eerste (het oudste). Staat het einde al in de lijst, dan scrolt alleen het scherm (zie TopicScreen).
+     */
+    fun toEnd() {
+        val s = _state.value
+        if (s.nextPage == null) return
+        val endPage = if (s.order == PostOrder.NEWEST_FIRST) 1 else s.totalPages
+        load(s.order, initial = true, startPage = endPage, scrollTo = TopicState.SCROLL_END)
     }
 
     /**

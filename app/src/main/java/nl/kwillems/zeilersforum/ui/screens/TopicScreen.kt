@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
@@ -93,9 +94,10 @@ import nl.kwillems.zeilersforum.ui.components.autoLoadImages
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 
@@ -146,14 +148,16 @@ fun TopicScreen(
     LaunchedEffect(listState, autoLoad, unmetered) {
         if (!autoLoad) return@LaunchedEffect
         val ahead = if (unmetered) 5 else 2
+        // Beide kanten op: onder het laatste bericht in beeld en boven het eerste (bij omhoog scrollen).
         snapshotFlow {
-            val lastPost = listState.layoutInfo.visibleItemsInfo
-                .lastOrNull { (it.key as? String)?.let { k -> k != "readers" && k != "earlier" } == true }?.key as String?
-            lastPost to state.posts.size
-        }.distinctUntilChanged().collect { (lastPost, _) ->
+            val visible = listState.layoutInfo.visibleItemsInfo
+                .mapNotNull { (it.key as? String)?.takeIf { k -> k != "readers" && k != "earlier" } }
+            Triple(visible.firstOrNull(), visible.lastOrNull(), state.posts.size)
+        }.distinctUntilChanged().collect { (firstPost, lastPost, _) ->
             val posts = state.posts
             val i = posts.indexOfFirst { it.id == lastPost }.takeIf { it >= 0 } ?: return@collect
-            posts.drop(i + 1).take(ahead)
+            val j = posts.indexOfFirst { it.id == firstPost }.takeIf { it >= 0 } ?: i
+            (posts.drop(i + 1).take(ahead) + posts.subList(maxOf(0, j - ahead), j).asReversed())
                 .flatMap { p -> inlineImages(p.blocks) + p.attachments.filter { it.isImage }.map { it.url } }
                 .filter { prefetchedImages.add(it) }
                 .forEach { url ->
@@ -172,8 +176,14 @@ fun TopicScreen(
     LaunchedEffect(state.scrollTo, state.posts) {
         val target = state.scrollTo ?: return@LaunchedEffect
         if (state.posts.isEmpty()) return@LaunchedEffect
-        val offset = (if (state.readers.isNotEmpty()) 1 else 0) + (if (state.hasEarlier) 1 else 0)
+        val offset = if (state.readers.isNotEmpty() && !state.hasEarlier) 1 else 0
         if (target == TopicState.SCROLL_TOP) listState.scrollToItem(0)
+        // Voorbij het laatste item: de lijst stopt vanzelf bij het einde. Foto's die daarna nog binnenkomen,
+        // maken berichten hoger; daarom nog even onderaan blijven, tot je zelf scrolt.
+        else if (target == TopicState.SCROLL_END) {
+            listState.scrollToItem(offset + state.posts.size + 1)
+            scope.launch { stayAtEnd(listState) }
+        }
         // Is het het eerste bericht van de lijst, dan helemaal bovenaan (met "Leest mee" erboven in beeld).
         else state.posts.indexOfFirst { it.id == target }.takeIf { it >= 0 }?.let { listState.scrollToItem(if (it == 0) 0 else offset + it) }
         vm.clearScroll()
@@ -231,12 +241,23 @@ fun TopicScreen(
         }
     }
     LaunchedEffect(nearEnd, state.posts.size, state.refreshing, state.loading) { if (nearEnd) vm.loadMore() }
+    // Omhoog net zo: vlak voor het eerste geladen bericht de pagina daarvoor erbij. De lijst houdt het bericht
+    // waar je bent vast (op sleutel), dus de nieuwe berichten komen erboven zonder dat je verspringt.
+    // Net zo ruim van tevoren als omlaag (10 berichten), zodat je bij vlot scrollen niet hoeft te wachten.
+    val nearTop by remember { derivedStateOf { listState.firstVisibleItemIndex < 10 } }
+    LaunchedEffect(nearTop, state.hasEarlier, state.posts.size, state.loading, state.scrollTo) {
+        if (nearTop && state.hasEarlier && !state.loading && state.scrollTo == null && state.posts.isNotEmpty()) vm.loadPrevious()
+    }
 
-    val showTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
+    val scrolledDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
+    // Knop naar het begin: als je ver gescrold bent, of als het begin van het onderwerp nog niet geladen is.
+    val showTop by remember { derivedStateOf { scrolledDown || state.hasEarlier } }
+    // Knop naar het einde: zolang je daar nog niet bent (of het einde nog niet geladen is).
+    val showEnd by remember { derivedStateOf { state.nextPage != null || listState.canScrollForward } }
     // Nieuw → oud: nieuwere berichten die er bij verversen bovenaan bij komen, in beeld houden.
     nl.kwillems.zeilersforum.ui.components.StickToTop(
         listState, state.posts.firstOrNull()?.id,
-        enabled = state.order == PostOrder.NEWEST_FIRST && state.scrollTo == null && !state.loadingPrevious,
+        enabled = state.order == PostOrder.NEWEST_FIRST && state.scrollTo == null && !state.loadingPrevious && !state.grewAbove,
         isItem = { it != "readers" && it != "earlier" },
     )
 
@@ -313,13 +334,13 @@ fun TopicScreen(
                     onClick = { onReply(reply, state.title, null) },
                     icon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
                     text = { Text("Reageren") },
-                    expanded = !showTop,
+                    expanded = !scrolledDown,
                 )
                 !state.loggedIn && !state.loading -> ExtendedFloatingActionButton(
                     onClick = onLogin,
                     icon = { Icon(Icons.Filled.Login, null) },
                     text = { Text("Inloggen om te reageren") },
-                    expanded = !showTop,
+                    expanded = !scrolledDown,
                 )
             }
         },
@@ -340,21 +361,9 @@ fun TopicScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (state.readers.isNotEmpty()) item(key = "readers") {
+                    // "Wie leest er mee?" hoort bovenaan het onderwerp; pas tonen als de eerste pagina er is.
+                    if (state.readers.isNotEmpty() && !state.hasEarlier) item(key = "readers") {
                         ReadersCard(state.readers, Modifier.widthIn(max = 960.dp).fillMaxWidth())
-                    }
-                    if (state.hasEarlier) item(key = "earlier") {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            if (state.loadingPrevious) CircularProgressIndicator(Modifier.padding(8.dp).size(28.dp))
-                            else FilledTonalButton(onClick = vm::loadPrevious) {
-                                Icon(Icons.Filled.KeyboardArrowUp, null)
-                                Text(
-                                    (if (state.order == PostOrder.NEWEST_FIRST) "Nieuwere berichten" else "Eerdere berichten") +
-                                        " (pagina ${state.pageAbove})",
-                                    Modifier.padding(start = 6.dp),
-                                )
-                            }
-                        }
                     }
                     items(state.posts, key = { it.id.ifBlank { it.hashCode().toString() } }) { post ->
                         PostCard(
@@ -388,10 +397,37 @@ fun TopicScreen(
                     }
                 }
             }
-            if (showTop) FilledTonalIconButton(
-                onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-            ) { Icon(Icons.Filled.KeyboardArrowUp, "Naar boven") }
+            // Eerdere pagina wordt geladen: rondje bovenaan, over de lijst heen (geen item in de lijst, zodat
+            // de lijst het bericht waar je bent vasthoudt).
+            if (state.loadingPrevious) Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                tonalElevation = 3.dp,
+                shadowElevation = 3.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+            ) { CircularProgressIndicator(Modifier.padding(8.dp).size(24.dp), strokeWidth = 3.dp) }
+            if (!state.loading && state.posts.isNotEmpty() && (showTop || showEnd)) Column(
+                Modifier.align(Alignment.BottomStart).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (showTop) FilledTonalIconButton(
+                    onClick = {
+                        if (!state.hasEarlier) scope.launch {
+                            // Het begin is al geladen: erheen scrollen (bij een lange weg in één keer).
+                            if (listState.firstVisibleItemIndex > 30) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                        } else vm.toBeginning()
+                    },
+                ) { Icon(Icons.Filled.KeyboardArrowUp, "Naar het begin") }
+                if (showEnd) FilledTonalIconButton(
+                    onClick = {
+                        if (state.nextPage == null) scope.launch {
+                            // Het einde is al geladen: erheen scrollen (bij een lange weg in één keer).
+                            val last = listState.layoutInfo.totalItemsCount - 1
+                            if (last - listState.firstVisibleItemIndex > 30) listState.scrollToItem(last)
+                            else listState.animateScrollToItem(last)
+                        } else vm.toEnd()
+                    },
+                ) { Icon(Icons.Filled.KeyboardArrowDown, "Naar het einde") }
+            }
         }
     }
 
@@ -553,4 +589,20 @@ private fun inlineImages(blocks: List<Block>): List<String> = blocks.flatMap {
         is Block.Quote -> inlineImages(it.blocks)
         else -> emptyList()
     }
+}
+
+/** Houdt de lijst een paar seconden helemaal onderaan (terwijl foto's laden), tot je zelf met je vinger scrolt. */
+private suspend fun stayAtEnd(listState: androidx.compose.foundation.lazy.LazyListState) = kotlinx.coroutines.coroutineScope {
+    val stay = launch {
+        kotlinx.coroutines.withTimeoutOrNull(5_000) {
+            snapshotFlow { listState.canScrollForward }
+                .collect { more -> if (more) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1) }
+        }
+    }
+    val watch = launch {
+        listState.interactionSource.interactions.first { it is androidx.compose.foundation.interaction.DragInteraction.Start }
+        stay.cancel()
+    }
+    stay.join()
+    watch.cancel()
 }
