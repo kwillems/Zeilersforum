@@ -62,8 +62,9 @@ class ComponentPagesTest {
     @Test fun componentUrl() {
         val b = "https://zeilersforum.nl/index.php/forum-hoofdmenu-37"
         assertEquals("$b/x/611296-y?start=150&tmpl=component", ForumRepository.componentUrl("$b/x/611296-y?start=150#1710742"))
-        assertEquals("$b/recente-onderwerpen?sel=24&tmpl=component", ForumRepository.componentUrl("$b/recente-onderwerpen?sel=24"))
-        assertEquals("$b/forum-125/index?tmpl=component", ForumRepository.componentUrl("$b/forum-125/index"))
+        // Pagina 1 altijd uitdrukkelijk: anders geeft Joomla de pagina die het in de sessie onthouden heeft.
+        assertEquals("$b/recente-onderwerpen?sel=24&start=0&tmpl=component", ForumRepository.componentUrl("$b/recente-onderwerpen?sel=24"))
+        assertEquals("$b/forum-125/55-vaargebieden?start=0&tmpl=component", ForumRepository.componentUrl("$b/forum-125/55-vaargebieden"))
     }
 
     @Test fun searchUrlHasPeriod() {
