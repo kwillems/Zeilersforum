@@ -169,6 +169,15 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             CheckRow("Bij oud → nieuw", s.resumeOldestFirst) { scope.launch { app.settings.setResumeOldestFirst(it) } }
+            if (s.resumeOldestFirst) Text(
+                "Zijn er bij oud → nieuw sinds je vorige bezoek nieuwe berichten, dan opent het onderwerp bij wat het eerst komt: " +
+                    "waar je was gebleven, of het eerste nieuwe bericht. Verliet je het onderwerp halverwege, dan begin je dus waar " +
+                    "je was en kom je vanzelf bij de nieuwe berichten (met het label Nieuw). Had je alles gelezen, dan begin je bij " +
+                    "het eerste nieuwe bericht. Staat het uit, dan opent het onderwerp altijd bij het eerste nieuwe bericht.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
+            )
             CheckRow("Bij nieuw → oud", s.resumeNewestFirst) { scope.launch { app.settings.setResumeNewestFirst(it) } }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 

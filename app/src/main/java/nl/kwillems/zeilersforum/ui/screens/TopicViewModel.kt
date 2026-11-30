@@ -117,11 +117,16 @@ class TopicViewModel(
                 // Bij nieuw → oud staan die al bovenaan; dan gewoon bovenaan beginnen.
                 if (first && newCount > 0 && order == PostOrder.OLDEST_FIRST && linkStart == 0 && anchor == null) {
                     app.forum.firstUnread(url)?.let { target ->
-                        linkStart = ForumParser.startOf(target)
-                        anchor = target.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                        unreadAnchor = anchor
+                        val unreadId = target.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                        unreadAnchor = unreadId
                         // Geen melding: het label "Eerste nieuwe" en de labels "Nieuw" laten het zien.
-                        if (anchor != null) _state.update { it.copy(newFrom = anchor?.toLongOrNull()) }
+                        if (unreadId != null) _state.update { it.copy(newFrom = unreadId.toLongOrNull()) }
+                        // Met "verder waar je was": komt je leesplek eerder, dan daar beginnen (zie [resumeComesFirst]).
+                        val pos = if (app.settings.settings.first().resumesFor(order)) app.readingPositions.get(topicId) else null
+                        if (pos == null || !resumeComesFirst(pos.page, pos.postId, ForumParser.startOf(target), unreadId)) {
+                            linkStart = ForumParser.startOf(target)
+                            anchor = unreadId
+                        }
                     }
                 }
                 // Bij de eerste keer openen (gewone link): verder waar je was gebleven, als dat is ingesteld.
@@ -416,6 +421,20 @@ class TopicViewModel(
          * De pagina die het topicscherm als eerste zal ophalen (dezelfde keuzes als in [load]),
          * zodat die al kan worden opgehaald zodra je een onderwerp aanraakt.
          */
+        /**
+         * Nieuwe berichten en "verder waar je was" aan (oud → nieuw): open bij wat het eerst komt. Verliet je het
+         * onderwerp halverwege, dan sla je zo niet over wat je nog niet gelezen had (het forum telt alleen berichten
+         * van na je vorige bezoek als nieuw); had je alles gelezen, dan is het eerste nieuwe bericht eerder.
+         * Eerst telt de pagina, op dezelfde pagina het berichtnummer (lager = eerder).
+         */
+        fun resumeComesFirst(resumePage: Int, resumePost: String, unreadStart: Int, unreadPost: String?): Boolean {
+            val unreadPage = unreadStart / DEFAULT_PER_PAGE + 1
+            if (resumePage != unreadPage) return resumePage < unreadPage
+            val a = resumePost.toLongOrNull() ?: return false
+            val b = unreadPost?.toLongOrNull() ?: return false
+            return a < b
+        }
+
         suspend fun plannedFirstUrl(app: ZfApp, url: String, lastPageUrl: String?, newCount: Int = 0): String {
             val base = ForumParser.baseTopicUrl(url)
             val start = ForumParser.startOf(url)
@@ -426,6 +445,11 @@ class TopicViewModel(
             if (!hasAnchor && newCount > 0 && s.postOrder == PostOrder.OLDEST_FIRST) {
                 app.forum.firstUnread(url)?.let { target ->
                     val unreadStart = ForumParser.startOf(target)
+                    val unreadId = target.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                    val pos = if (s.resumesFor(PostOrder.OLDEST_FIRST)) app.readingPositions.get(ForumParser.topicId(url)) else null
+                    if (pos != null && resumeComesFirst(pos.page, pos.postId, unreadStart, unreadId)) {
+                        return ForumParser.pageUrl(base, pos.page, DEFAULT_PER_PAGE)
+                    }
                     return if (unreadStart > 0) "$base?start=$unreadStart" else base
                 }
             }
