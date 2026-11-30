@@ -687,9 +687,16 @@ class ForumRepository(
                 .apply { if (page > 1) addQueryParameter("start", ((page - 1) * 25).toString()) }
                 .build().toString()
 
-        /** Zelfde adres, maar dan alleen het forumgedeelte (zie [forumPage]). */
+        /**
+         * Zelfde adres, maar dan alleen het forumgedeelte (zie [forumPage]). Zonder paginanummer komt er
+         * "start=0" bij: Joomla onthoudt per sessie op welke pagina je in een lijst was en geeft die anders
+         * terug in plaats van pagina 1 (na pagina 2 van een categorie kwam "pagina 1" dan als pagina 2 terug).
+         */
         fun componentUrl(url: String): String = runCatching {
-            url.toHttpUrl().newBuilder().fragment(null).setQueryParameter("tmpl", "component").build().toString()
+            val u = url.toHttpUrl()
+            u.newBuilder().fragment(null)
+                .apply { if (u.queryParameter("start") == null && u.queryParameter("limitstart") == null) setQueryParameter("start", "0") }
+                .setQueryParameter("tmpl", "component").build().toString()
         }.getOrDefault(url)
 
         /**
