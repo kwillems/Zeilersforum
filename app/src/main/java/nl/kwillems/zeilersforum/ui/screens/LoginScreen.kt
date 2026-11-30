@@ -93,6 +93,7 @@ fun LoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit) 
 
     Scaffold(topBar = {
         TopAppBar(
+            colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
             title = { Text("Account") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") } },
         )

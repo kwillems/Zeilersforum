@@ -269,6 +269,7 @@ fun TopicScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeTopAppBar(
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = {
                     val collapsed = scroll.state.collapsedFraction > 0.5f
                     Column {
@@ -277,7 +278,7 @@ fun TopicScreen(
                             if (state.forumName.isNotBlank()) Text(
                                 state.forumName,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = nl.kwillems.zeilersforum.ui.zf.onBar.copy(alpha = 0.85f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = state.forumUrl?.let { u ->
@@ -294,7 +295,7 @@ fun TopicScreen(
                         if (state.totalPages > 1 && !collapsed) Text(
                             "${state.totalPages} pagina's · ${if (state.order == PostOrder.NEWEST_FIRST) "nieuwste eerst" else "oudste eerst"}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = nl.kwillems.zeilersforum.ui.zf.onBar.copy(alpha = 0.8f),
                         )
                     }
                 },

@@ -2,39 +2,117 @@ package nl.kwillems.zeilersforum.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import nl.kwillems.zeilersforum.data.ThemeMode
 
-// Kleuren afgeleid van het blauw van het Zeilersforum-logo.
+/*
+ * Huisstijl van zeilersforum.nl: blauw #5388B4 in de kopbalken en titels (met wit erop), grijs #737373
+ * voor de tabbladen, donkergrijze tekst op wit, en lichtgeel voor vastgezette onderwerpen.
+ * Voor knoppen en kleine tekst het iets donkerdere blauw van de links op de site (#457296), dat beter
+ * leesbaar is. In het donkere thema gedempte, donkere tinten van dezelfde kleuren.
+ */
 private val Light = lightColorScheme(
-    primary = Color(0xFF2F5F98),
+    primary = Color(0xFF457296),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5E3FF),
-    onPrimaryContainer = Color(0xFF001B3C),
-    secondary = Color(0xFF00658E),
-    secondaryContainer = Color(0xFFC6E7FF),
-    tertiary = Color(0xFF6B5778),
-    surface = Color(0xFFF9F9FF),
-    surfaceContainer = Color(0xFFEDEDF4),
+    primaryContainer = Color(0xFFD6E4F0),
+    onPrimaryContainer = Color(0xFF173A56),
+    secondary = Color(0xFF5388B4),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE1ECF5),
+    onSecondaryContainer = Color(0xFF173A56),
+    tertiary = Color(0xFF737373),
+    background = Color(0xFFF2F5F8),
+    surface = Color(0xFFF2F5F8),
+    onSurface = Color(0xFF2B2B2B),
+    onSurfaceVariant = Color(0xFF555555),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF7F9FB),
+    surfaceContainerHigh = Color(0xFFEAEFF4),
+    surfaceContainerHighest = Color(0xFFE1E8EF),
+    outline = Color(0xFF8A8F94),
+    outlineVariant = Color(0xFFD9DFE5),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFA7C8FF),
-    onPrimary = Color(0xFF003061),
-    primaryContainer = Color(0xFF13467F),
-    onPrimaryContainer = Color(0xFFD5E3FF),
-    secondary = Color(0xFF82CFFF),
-    secondaryContainer = Color(0xFF004C6C),
-    tertiary = Color(0xFFD7BEE4),
-    surface = Color(0xFF111318),
-    surfaceContainer = Color(0xFF1D2024),
+    primary = Color(0xFF9CC0E0),
+    onPrimary = Color(0xFF0E2E47),
+    primaryContainer = Color(0xFF2C4A63),
+    onPrimaryContainer = Color(0xFFD6E4F0),
+    secondary = Color(0xFF8DB6DA),
+    onSecondary = Color(0xFF0E2E47),
+    secondaryContainer = Color(0xFF2C4A63),
+    onSecondaryContainer = Color(0xFFD6E4F0),
+    tertiary = Color(0xFFB0B0B0),
+    background = Color(0xFF111417),
+    surface = Color(0xFF111417),
+    surfaceContainerLowest = Color(0xFF0C0F12),
+    surfaceContainerLow = Color(0xFF181C20),
+    surfaceContainer = Color(0xFF1C2024),
+    surfaceContainerHigh = Color(0xFF242A30),
+    surfaceContainerHighest = Color(0xFF2E353C),
+)
+
+/** Kleuren van de forumhuisstijl die niet in het Material-kleurenschema passen. */
+@Immutable
+data class ZfColors(
+    /** Kopbalken (blauw van de site) en wat erop staat. */
+    val bar: Color,
+    val onBar: Color,
+    /** Grijze balkjes, zoals de tabbladen van de site ("Recente discussies"). */
+    val tab: Color,
+    val onTab: Color,
+    /** Titels van onderwerpen. */
+    val title: Color,
+    /** Achtergrond van vastgezette onderwerpen (lichtgeel op de site). */
+    val sticky: Color,
+    /** Het grote aantal reacties links in de lijst. */
+    val count: Color,
+)
+
+private val LightZf = ZfColors(
+    bar = Color(0xFF5388B4), onBar = Color.White,
+    tab = Color(0xFF737373), onTab = Color.White,
+    title = Color(0xFF457296),
+    sticky = Color(0xFFFFFFCC),
+    count = Color(0xFF999999),
+)
+
+private val DarkZf = ZfColors(
+    bar = Color(0xFF2C4A63), onBar = Color(0xFFEAF1F7),
+    tab = Color(0xFF3A3F44), onTab = Color(0xFFE6E6E6),
+    title = Color(0xFF9CC0E0),
+    sticky = Color(0xFF34331F),
+    count = Color(0xFF8A9096),
+)
+
+val LocalZfColors = staticCompositionLocalOf { LightZf }
+
+/** Kleuren van de huisstijl in het huidige thema. */
+val zf: ZfColors @Composable get() = LocalZfColors.current
+
+/** Blauwe kopbalk met witte titel en knoppen, zoals de kop van de website. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun zfTopBarColors(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
+    containerColor = zf.bar,
+    scrolledContainerColor = zf.bar,
+    titleContentColor = zf.onBar,
+    navigationIconContentColor = zf.onBar,
+    actionIconContentColor = zf.onBar,
 )
 
 @Composable
@@ -51,5 +129,7 @@ fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, content: @Composable ()
         dark -> Dark
         else -> Light
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(LocalZfColors provides if (dark) DarkZf else LightZf) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }

@@ -114,6 +114,7 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
+            colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
             title = { Text("Instellingen") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") } },
         )
@@ -232,7 +233,7 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
             Choice("Licht", null, s.themeMode == ThemeMode.LIGHT) { scope.launch { app.settings.setThemeMode(ThemeMode.LIGHT) } }
             Choice("Donker", null, s.themeMode == ThemeMode.DARK) { scope.launch { app.settings.setThemeMode(ThemeMode.DARK) } }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Toggle("Kleuren van je achtergrond", "Material You", s.dynamicColor) { scope.launch { app.settings.setDynamicColor(it) } }
+                Toggle("Kleuren van je achtergrond", "Material You. Uit: de blauwe kleuren van het forum", s.dynamicColor) { scope.launch { app.settings.setDynamicColor(it) } }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 

@@ -1,5 +1,8 @@
 package nl.kwillems.zeilersforum.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,7 +224,7 @@ fun TopicListContent(
                 else -> LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // Onderwerpen als een doorlopende lijst met lijntjes ertussen, zoals op de site.
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     header()
@@ -254,47 +257,85 @@ fun TopicListContent(
     }
 }
 
+/** Kopje in een grijze balk, zoals de tabbladen van de site ("Recente discussies"). */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+        color = nl.kwillems.zeilersforum.ui.zf.onTab,
+        modifier = modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+            .background(nl.kwillems.zeilersforum.ui.zf.tab)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
+/**
+ * Een onderwerp als regel in de lijst, zoals op de site: links groot het aantal reacties, rechts de titel in
+ * forumblauw met categorie en laatste bericht. Vastgezette onderwerpen lichtgeel.
+ */
 @Composable
 fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Modifier, onHide: (() -> Unit)? = null) {
-    ElevatedCard(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val zf = nl.kwillems.zeilersforum.ui.zf
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(if (topic.sticky) zf.sticky else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .clickable(onClick = onClick),
+    ) {
+        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
+            Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(topic.replies.toString(), style = MaterialTheme.typography.headlineSmall, color = zf.count, maxLines = 1)
+                Text(if (topic.replies == 1) "reactie" else "reacties", style = MaterialTheme.typography.labelSmall, color = zf.count)
+            }
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 Text(
+                    topic.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = zf.title,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (topic.category.isNotBlank()) Text(
                     topic.category,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                if (topic.newCount > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                        Text("${topic.newCount} nieuw")
+                Text(
+                    buildString {
+                        append("Laatste bericht")
+                        if (topic.lastPostBy.isNotBlank()) append(" door ").append(topic.lastPostBy)
+                        append(" · ").append(topic.lastPostAgo.ifBlank { topic.lastPostAt })
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (topic.newCount > 0) {
+                        Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                            Text("${topic.newCount} nieuw")
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (topic.hasAttachment) {
-                    Icon(Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                }
-                Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(12.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(topic.replies.toString())
+                    if (topic.hasAttachment) Icon(
+                        Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
                 }
                 if (onHide != null) {
-                    // Klein houden: de kaart zelf blijft het tikdoel om het onderwerp te openen.
-                    IconButton(onClick = onHide, modifier = Modifier.padding(start = 4.dp).size(28.dp)) {
+                    // Klein houden: de regel zelf blijft het tikdoel om het onderwerp te openen.
+                    IconButton(onClick = onHide, modifier = Modifier.padding(top = 4.dp).size(28.dp)) {
                         Icon(
                             Icons.Outlined.VisibilityOff, "Thread verbergen",
                             tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
@@ -302,26 +343,8 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                     }
                 }
             }
-            Text(
-                topic.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(
-                buildString {
-                    append("Laatste bericht")
-                    if (topic.lastPostBy.isNotBlank()) append(" door ").append(topic.lastPostBy)
-                    append(" · ").append(topic.lastPostAgo.ifBlank { topic.lastPostAt })
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
-            )
         }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -334,7 +357,7 @@ fun CategoryCard(c: Category, onClick: () -> Unit) {
     LaunchedEffect(interactions, c.url) {
         interactions.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Press) app.prefetchCategory(c.url) }
     }
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), interactionSource = interactions) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), interactionSource = interactions) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },

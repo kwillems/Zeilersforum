@@ -19,6 +19,8 @@ data class TopicSummary(
     val hasAttachment: Boolean,
     /** Aantal nieuwe berichten sinds je laatste bezoek ("(2 Nieuw)" op de site); 0 = geen. */
     val newCount: Int = 0,
+    /** Vastgezet onderwerp (op de site lichtgeel, bovenaan de categorie). */
+    val sticky: Boolean = false,
 )
 
 data class TopicsPage(

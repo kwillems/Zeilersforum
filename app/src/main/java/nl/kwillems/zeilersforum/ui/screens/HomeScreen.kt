@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -166,7 +167,7 @@ fun HomeScreen(
                 } else {
                     Icon(
                         Icons.Filled.AccountCircle, if (loggedIn) "Account" else "Inloggen",
-                        tint = if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = nl.kwillems.zeilersforum.ui.zf.onBar.copy(alpha = if (loggedIn) 1f else 0.8f),
                     )
                 }
             }
@@ -175,7 +176,7 @@ fun HomeScreen(
             }
         }
         when (Tab.entries[tab]) {
-            Tab.RECENT -> TabScaffold("Zeilersforum", actions) { mod ->
+            Tab.RECENT -> TabScaffold("ZeilersForum.nl", actions, logo = true) { mod ->
                 // Pas laden als de instellingen bekend zijn, zodat de lijst meteen met de goede periode komt.
                 val period = app.settings.settings.collectAsStateWithLifecycle(initialValue = null).value?.recentPeriod
                 if (period == null) {
@@ -229,6 +230,8 @@ private fun TabScaffold(
     title: String,
     actions: @Composable () -> Unit,
     fab: @Composable () -> Unit = {},
+    /** Het witte zeillogo voor de titel, zoals in de kop van de website. */
+    logo: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -237,7 +240,18 @@ private fun TabScaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.SemiBold) },
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (logo) Icon(
+                            androidx.compose.ui.res.painterResource(nl.kwillems.zeilersforum.R.drawable.ic_splash_sails), null,
+                            // Het zeilenplaatje heeft veel lege rand; groot tekenen en die rand wegsnijden.
+                            modifier = Modifier.padding(end = 6.dp).size(36.dp).clip(androidx.compose.ui.graphics.RectangleShape)
+                                .graphicsLayer { scaleX = 1.9f; scaleY = 1.9f },
+                        )
+                        Text(title, fontWeight = FontWeight.SemiBold)
+                    }
+                },
                 actions = { actions() },
                 scrollBehavior = scroll,
             )

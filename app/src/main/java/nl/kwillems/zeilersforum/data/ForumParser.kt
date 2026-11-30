@@ -47,6 +47,8 @@ object ForumParser {
                 lastPostUrl = lastLink?.url("href") ?: topicUrl,
                 hasAttachment = row.selectFirst("span.ktopicattach") != null,
                 newCount = newCount,
+                // Kunena geeft vastgezette onderwerpen de rij-klasse krow1-stickymsg / krow2-stickymsg.
+                sticky = row.className().contains("stickymsg"),
             )
         }
         val (page, total) = pagination(doc)
