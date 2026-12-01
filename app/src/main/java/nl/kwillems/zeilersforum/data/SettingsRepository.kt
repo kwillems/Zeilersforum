@@ -18,6 +18,8 @@ data class Settings(
     /** Eens per dag bij het openen kijken of er een nieuwe versie op GitHub staat. */
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheck: Long = 0,
+    /** Nieuwste versie die bij de laatste controle op GitHub stond (leeg = onbekend). */
+    val latestKnownVersion: String = "",
     /** Hoe ver "Recente discussies" teruggaat (keuzelijst van de site). */
     val recentPeriod: RecentPeriod = RecentPeriod.SINCE_LAST_VISIT,
     /** Bij openen van een onderwerp terug naar het bericht waar je was, per volgorde. */
@@ -65,6 +67,7 @@ class SettingsRepository(private val context: Context) {
                 ?: if (p[IMAGES] == false) ImageMode.ON_TAP else ImageMode.ALWAYS,
             autoCheckUpdates = p[AUTO_UPDATE] ?: true,
             lastUpdateCheck = p[LAST_UPDATE_CHECK] ?: 0,
+            latestKnownVersion = p[LATEST_KNOWN_VERSION] ?: "",
             recentPeriod = p[RECENT_PERIOD]?.let { runCatching { RecentPeriod.valueOf(it) }.getOrNull() } ?: RecentPeriod.SINCE_LAST_VISIT,
             // Overgang van de eerdere keuzelijst (alleen in een testversie geweest).
             resumeOldestFirst = p[RESUME_OLDEST] ?: (p[RESUME_MODE] != "OFF"),
@@ -80,6 +83,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[DYNAMIC] = v }
     suspend fun setAutoCheckUpdates(v: Boolean) = context.dataStore.edit { it[AUTO_UPDATE] = v }
     suspend fun setLastUpdateCheck(v: Long) = context.dataStore.edit { it[LAST_UPDATE_CHECK] = v }
+    suspend fun setLatestKnownVersion(v: String) = context.dataStore.edit { it[LATEST_KNOWN_VERSION] = v }
     suspend fun setRecentPeriod(v: RecentPeriod) = context.dataStore.edit { it[RECENT_PERIOD] = v.name }
     suspend fun setResumeOldestFirst(v: Boolean) = context.dataStore.edit { it[RESUME_OLDEST] = v }
     suspend fun setResumeNewestFirst(v: Boolean) = context.dataStore.edit { it[RESUME_NEWEST] = v }
@@ -97,6 +101,7 @@ class SettingsRepository(private val context: Context) {
         val IMAGE_MODE = stringPreferencesKey("image_mode")
         val AUTO_UPDATE = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = androidx.datastore.preferences.core.longPreferencesKey("last_update_check")
+        val LATEST_KNOWN_VERSION = androidx.datastore.preferences.core.stringPreferencesKey("latest_known_version")
         val RECENT_PERIOD = stringPreferencesKey("recent_period")
         val RESUME_MODE = stringPreferencesKey("resume_mode")
         val RESUME_OLDEST = booleanPreferencesKey("resume_oldest_first")

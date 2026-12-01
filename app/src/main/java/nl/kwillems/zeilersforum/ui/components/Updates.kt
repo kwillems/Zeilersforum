@@ -1,6 +1,7 @@
 package nl.kwillems.zeilersforum.ui.components
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,10 +66,14 @@ fun UpdateSection(app: ZfApp) {
         onPauseOrDispose { }
     }
 
+    val pendingVersion by app.updates.pendingVersion.collectAsStateWithLifecycle(initialValue = null)
     ListItem(
         headlineContent = { Text("Huidige versie ${app.updates.currentVersion}") },
         supportingContent = {
-            Text(
+            if (pendingVersion != null && state !is UpdateState.Checking && state !is UpdateState.Failed) Text(
+                "Versie $pendingVersion staat klaar",
+                color = UpdateOrange,
+            ) else Text(
                 when (val st = state) {
                     UpdateState.Checking -> "Bezig met controleren…"
                     is UpdateState.UpToDate -> "Je hebt de nieuwste versie" + lastCheckText(s.lastUpdateCheck)
@@ -84,7 +89,9 @@ fun UpdateSection(app: ZfApp) {
                 UpdateState.Checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 is UpdateState.UpToDate -> Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                 is UpdateState.Failed -> Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
-                else -> Icon(Icons.Filled.Refresh, null)
+                else -> androidx.compose.material3.BadgedBox(
+                    badge = { if (pendingVersion != null) UpdateDot(ring = MaterialTheme.colorScheme.surface) },
+                ) { Icon(Icons.Filled.Refresh, null) }
             }
         },
         modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = {
@@ -93,7 +100,7 @@ fun UpdateSection(app: ZfApp) {
     )
     ListItem(
         headlineContent = { Text("Automatisch controleren") },
-        supportingContent = { Text("Eens per dag bij het openen van de app") },
+        supportingContent = { Text("Eens per uur bij het openen van de app") },
         trailingContent = { Switch(checked = s.autoCheckUpdates, onCheckedChange = null) },
         modifier = Modifier.selectable(selected = s.autoCheckUpdates, role = Role.Switch, onClick = {
             scope.launch { app.settings.setAutoCheckUpdates(!s.autoCheckUpdates) }
@@ -176,6 +183,21 @@ fun UpdateSection(app: ZfApp) {
     }
 }
 
+/** Oranje: er staat een nieuwe versie klaar (stipje op het tandwiel en bij Updates). */
+val UpdateOrange = androidx.compose.ui.graphics.Color(0xFFF28C28)
+
+/** Stipje "er is een update": oranje met een randje in de kleur van wat eronder ligt, zodat het opvalt. */
+@Composable
+fun UpdateDot(ring: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .size(11.dp)
+            .background(ring, androidx.compose.foundation.shape.CircleShape)
+            .padding(2.dp)
+            .background(UpdateOrange, androidx.compose.foundation.shape.CircleShape),
+    )
+}
+
 /** Melding bovenaan het startscherm als er een nieuwe versie is. */
 @Composable
 fun UpdateBanner(app: ZfApp, onOpen: () -> Unit) {
@@ -205,6 +227,6 @@ private fun lastCheckText(t: Long): String =
 private fun plainNotes(md: String): String =
     md.lines()
         .filterNot { it.contains("**Installeren:**") }
-        .joinToString("\n") { it.replace("**", "").replace("`", "").replace(Regex("^- "), "• ") }
+        .joinToString("\n") { it.replace("**", "").replace("`", "").replace(Regex("(?<![\\w*])\\*(\\S[^*]*?)\\*(?![\\w*])"), "$1").replace(Regex("^- "), "• ") }
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()

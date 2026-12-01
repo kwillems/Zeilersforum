@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,13 +107,43 @@ class UpdateManager(
 
     val currentVersion: String get() = BuildConfig.VERSION_NAME.substringBefore('-')
 
+    /**
+     * Er is een nieuwere versie dan deze: volgens de laatste controle (ook na herstarten), of omdat er nu
+     * een gevonden, gedownload of bezig is met installeren. Voor het stipje op het tandwiel.
+     */
+    val updatePending: Flow<Boolean> = kotlinx.coroutines.flow.combine(_state, settings.settings) { st, s ->
+        st is UpdateState.Available || st is UpdateState.Downloading || st is UpdateState.ReadyToInstall ||
+            st is UpdateState.Installing || (s.latestKnownVersion.isNotBlank() && isNewer(s.latestKnownVersion, currentVersion))
+    }
+
+    /** Nieuwste bekende versie als die nieuwer is dan deze, anders null. */
+    val pendingVersion: Flow<String?> = kotlinx.coroutines.flow.combine(_state, settings.settings) { st, s ->
+        when (st) {
+            is UpdateState.Available -> st.release.version
+            is UpdateState.Downloading -> st.release.version
+            is UpdateState.ReadyToInstall -> st.release.version
+            is UpdateState.Installing -> st.release.version
+            else -> s.latestKnownVersion.takeIf { it.isNotBlank() && isNewer(it, currentVersion) }
+        }
+    }
+
+    /** Eens per uur bij het openen (of terugkomen in) de app kijken, als automatisch controleren aanstaat. */
+    suspend fun checkIfDue() {
+        val s = settings.settings.first()
+        if (s.autoCheckUpdates && System.currentTimeMillis() - s.lastUpdateCheck > AUTO_CHECK_INTERVAL) check(quiet = true)
+    }
+
     /** Controleert op een nieuwe versie. [quiet] = automatische controle: geen foutmelding tonen. */
     suspend fun check(quiet: Boolean = false) {
         val s = _state.value
-        if (s is UpdateState.Checking || s is UpdateState.Downloading) return
+        if (s is UpdateState.Checking || s is UpdateState.Downloading || s is UpdateState.Installing) return
+        // Een automatische controle laat een al gedownloade update staan.
+        if (quiet && s is UpdateState.ReadyToInstall) return
         _state.value = UpdateState.Checking
         val result = runCatching { latestRelease() }
         settings.setLastUpdateCheck(System.currentTimeMillis())
+        // Onthouden, zodat het stipje op het tandwiel ook na herstarten blijft tot je hebt bijgewerkt.
+        result.getOrNull()?.let { settings.setLatestKnownVersion(it.version) }
         _state.value = result.fold(
             onSuccess = { rel ->
                 when {
@@ -358,7 +389,8 @@ class UpdateManager(
                 .maxByOrNull { it.first }?.second
         }
 
-        const val AUTO_CHECK_INTERVAL = 24L * 60 * 60 * 1000
+        /** Hoe vaak de app bij het openen zelf kijkt (GitHub staat zonder account 60 verzoeken per uur per adres toe). */
+        const val AUTO_CHECK_INTERVAL = 60L * 60 * 1000
 
         /** Vergelijkt versies als 3.0.10 > 3.0.9. */
         fun isNewer(candidate: String, current: String): Boolean {

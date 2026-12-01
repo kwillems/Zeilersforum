@@ -119,16 +119,14 @@ fun HomeScreen(
     val avatar by app.forum.avatar.collectAsStateWithLifecycle()
     val username by app.forum.username.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) app.forum.ensureAvatar() }
-    val updateState by app.updates.state.collectAsStateWithLifecycle()
-    val updateAvailable = updateState is nl.kwillems.zeilersforum.data.UpdateState.Available ||
-        updateState is nl.kwillems.zeilersforum.data.UpdateState.ReadyToInstall
+    // Stipje op het tandwiel zolang er een nieuwere versie is (ook na herstarten, tot je hebt bijgewerkt).
+    val updateAvailable by app.updates.updatePending.collectAsStateWithLifecycle(initialValue = false)
 
-    // Eens per dag automatisch op updates controleren (als dat aan staat).
-    LaunchedEffect(Unit) {
-        val s = app.settings.settings.first()
-        if (s.autoCheckUpdates && System.currentTimeMillis() - s.lastUpdateCheck > nl.kwillems.zeilersforum.data.UpdateManager.AUTO_CHECK_INTERVAL) {
-            app.updates.check(quiet = true)
-        }
+    // Eens per uur bij openen of terugkomen in de app op updates controleren (als dat aan staat).
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val job = scope.launch { app.updates.checkIfDue() }
+        onPauseOrDispose { job.cancel() }
     }
     val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
@@ -172,7 +170,9 @@ fun HomeScreen(
                 }
             }
             IconButton(onClick = onSettings) {
-                BadgedBox(badge = { if (updateAvailable) Badge() }) { Icon(Icons.Filled.Settings, "Instellingen") }
+                BadgedBox(badge = { if (updateAvailable) nl.kwillems.zeilersforum.ui.components.UpdateDot(ring = nl.kwillems.zeilersforum.ui.zf.bar) }) {
+                    Icon(Icons.Filled.Settings, if (updateAvailable) "Instellingen, er is een update" else "Instellingen")
+                }
             }
         }
         when (Tab.entries[tab]) {
