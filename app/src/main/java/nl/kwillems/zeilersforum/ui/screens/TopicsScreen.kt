@@ -321,21 +321,20 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (topic.newCount > 0) {
-                        Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                            Text("${topic.newCount} nieuw")
-                        }
+            // "N nieuw", paperclip en verbergen samen op één regel, rechtsboven.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                if (topic.newCount > 0) {
+                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                        Text("${topic.newCount} nieuw")
                     }
-                    if (topic.hasAttachment) Icon(
-                        Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
                 }
+                if (topic.hasAttachment) Icon(
+                    Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                )
                 if (onHide != null) {
                     // Klein houden: de regel zelf blijft het tikdoel om het onderwerp te openen.
-                    IconButton(onClick = onHide, modifier = Modifier.padding(top = 4.dp).size(28.dp)) {
+                    IconButton(onClick = onHide, modifier = Modifier.padding(start = 2.dp).size(28.dp)) {
                         Icon(
                             Icons.Outlined.VisibilityOff, "Thread verbergen",
                             tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
