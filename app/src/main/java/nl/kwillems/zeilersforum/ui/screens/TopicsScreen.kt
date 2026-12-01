@@ -288,7 +288,13 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
     ) {
         Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
             Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(topic.replies.toString(), style = MaterialTheme.typography.headlineSmall, color = zf.count, maxLines = 1)
+                // Zoals de site het toont, ook afgekort ("10.1K"); lange getallen iets kleiner zodat ze passen.
+                val replies = topic.repliesText.ifBlank { topic.replies.toString() }
+                Text(
+                    replies,
+                    style = if (replies.length > 4) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                    color = zf.count, maxLines = 1,
+                )
                 Text(if (topic.replies == 1) "reactie" else "reacties", style = MaterialTheme.typography.labelSmall, color = zf.count)
             }
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
