@@ -22,7 +22,7 @@ import nl.kwillems.zeilersforum.data.ThemeMode
  * Huisstijl van zeilersforum.nl: blauw #5388B4 in de kopbalken en titels (met wit erop), grijs #737373
  * voor de tabbladen, donkergrijze tekst op wit, en lichtgeel voor vastgezette onderwerpen.
  * Voor knoppen en kleine tekst het iets donkerdere blauw van de links op de site (#457296), dat beter
- * leesbaar is. In het donkere thema gedempte, donkere tinten van dezelfde kleuren.
+ * leesbaar is. In het donkere thema hetzelfde blauw iets gedempt op een rustige donkergrijze achtergrond.
  */
 private val Light = lightColorScheme(
     primary = Color(0xFF457296),
@@ -48,22 +48,25 @@ private val Light = lightColorScheme(
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF9CC0E0),
+    primary = Color(0xFFA9CBEA),
     onPrimary = Color(0xFF0E2E47),
-    primaryContainer = Color(0xFF2C4A63),
-    onPrimaryContainer = Color(0xFFD6E4F0),
+    primaryContainer = Color(0xFF3F6E96),
+    onPrimaryContainer = Color.White,
     secondary = Color(0xFF8DB6DA),
     onSecondary = Color(0xFF0E2E47),
-    secondaryContainer = Color(0xFF2C4A63),
-    onSecondaryContainer = Color(0xFFD6E4F0),
+    secondaryContainer = Color(0xFF34597A),
+    onSecondaryContainer = Color(0xFFE1ECF5),
     tertiary = Color(0xFFB0B0B0),
-    background = Color(0xFF111417),
-    surface = Color(0xFF111417),
-    surfaceContainerLowest = Color(0xFF0C0F12),
-    surfaceContainerLow = Color(0xFF181C20),
-    surfaceContainer = Color(0xFF1C2024),
-    surfaceContainerHigh = Color(0xFF242A30),
-    surfaceContainerHighest = Color(0xFF2E353C),
+    background = Color(0xFF16191C),
+    surface = Color(0xFF16191C),
+    onSurface = Color(0xFFD0D4D8),
+    onSurfaceVariant = Color(0xFF959BA1),
+    surfaceContainerLowest = Color(0xFF1D2125),
+    surfaceContainerLow = Color(0xFF1D2125),
+    surfaceContainer = Color(0xFF22272B),
+    surfaceContainerHigh = Color(0xFF2A2F34),
+    surfaceContainerHighest = Color(0xFF343A40),
+    outlineVariant = Color(0xFF2B3035),
 )
 
 /** Kleuren van de forumhuisstijl die niet in het Material-kleurenschema passen. */
@@ -92,11 +95,11 @@ private val LightZf = ZfColors(
 )
 
 private val DarkZf = ZfColors(
-    bar = Color(0xFF2C4A63), onBar = Color(0xFFEAF1F7),
-    tab = Color(0xFF3A3F44), onTab = Color(0xFFE6E6E6),
-    title = Color(0xFF9CC0E0),
-    sticky = Color(0xFF34331F),
-    count = Color(0xFF8A9096),
+    bar = Color(0xFF3F6E96), onBar = Color.White,
+    tab = Color(0xFF555B60), onTab = Color(0xFFF0F0F0),
+    title = Color(0xFFA9CBEA),
+    sticky = Color(0xFF3D3A1C),
+    count = Color(0xFF959BA1),
 )
 
 val LocalZfColors = staticCompositionLocalOf { LightZf }
