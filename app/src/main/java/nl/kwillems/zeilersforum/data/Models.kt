@@ -19,6 +19,8 @@ data class TopicSummary(
     val hasAttachment: Boolean,
     /** Aantal nieuwe berichten sinds je laatste bezoek ("(2 Nieuw)" op de site); 0 = geen. */
     val newCount: Int = 0,
+    /** Aantal reacties zoals de site het toont ("82", of afgekort "10.1K"). */
+    val repliesText: String = "",
 )
 
 data class TopicsPage(
