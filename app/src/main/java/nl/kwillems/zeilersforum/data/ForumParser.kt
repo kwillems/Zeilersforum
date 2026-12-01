@@ -39,8 +39,9 @@ object ForumParser {
                 author = row.selectFirst("span.ktopic-by a")?.text().orEmpty(),
                 startedAt = row.selectFirst("span.ktopic-posted-time")?.text()
                     ?.removePrefix("Onderwerp gestart op")?.trim().orEmpty(),
-                replies = row.selectFirst("td.kcol-ktopicreplies strong")?.text()?.toIntOrNull() ?: 0,
-                views = row.selectFirst("span.ktopic-views-number")?.text()?.toIntOrNull() ?: 0,
+                replies = count(row.selectFirst("td.kcol-ktopicreplies strong")?.text()),
+                repliesText = row.selectFirst("td.kcol-ktopicreplies strong")?.text()?.trim().orEmpty(),
+                views = count(row.selectFirst("span.ktopic-views-number")?.text()),
                 lastPostBy = row.selectFirst("span.ktopic-latest-post a.kwho-user, span.ktopic-latest-post a[class^=kwho]")?.text().orEmpty(),
                 lastPostAt = row.selectFirst("span.ktopic-date")?.text().orEmpty(),
                 lastPostAgo = row.selectFirst("span.ktopic-date")?.attr("title").orEmpty(),
@@ -707,6 +708,21 @@ object ForumParser {
 
     fun pageUrl(baseUrl: String, page: Int, perPage: Int): String =
         if (page <= 1) baseUrl else "$baseUrl?start=${(page - 1) * perPage}"
+
+    private val COUNT = Regex("""^(\d+(?:[.,]\d+)?)\s*([KkMm]?)$""")
+
+    /**
+     * Een getal zoals de site het toont: "82", maar grote getallen afgekort ("10.1K" = 10.100, "1,2M").
+     * Onleesbaar = 0.
+     */
+    fun count(text: String?): Int {
+        val m = COUNT.matchEntire(text?.trim().orEmpty()) ?: return 0
+        val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return 0
+        val factor = when (m.groupValues[2].lowercase()) { "k" -> 1_000; "m" -> 1_000_000; else -> 1 }
+        // Zonder K/M is een punt een duizendtal-scheiding ("1.234"); met K/M een decimaal ("10.1K").
+        if (factor == 1) return m.groupValues[1].replace(".", "").replace(",", "").toIntOrNull() ?: 0
+        return (n * factor).toInt()
+    }
 
     /** Spaties in bijlagenamen e.d. coderen, http-links van het forum zelf naar https. */
     fun fixUrl(url: String): String =

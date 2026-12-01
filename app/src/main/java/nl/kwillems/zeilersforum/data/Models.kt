@@ -21,6 +21,8 @@ data class TopicSummary(
     val newCount: Int = 0,
     /** Vastgezet onderwerp (op de site lichtgeel, bovenaan de categorie). */
     val sticky: Boolean = false,
+    /** Aantal reacties zoals de site het toont ("82", of afgekort "10.1K"). */
+    val repliesText: String = "",
 )
 
 data class TopicsPage(

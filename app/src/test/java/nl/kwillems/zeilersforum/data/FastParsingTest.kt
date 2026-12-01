@@ -91,4 +91,13 @@ class FastParsingTest {
         assertTrue(ForumRepository.landedOn("$url#1710804", url))
         assertFalse(ForumRepository.landedOn("https://zeilersforum.nl/", url))
     }
+
+    @Test fun abbreviatedCounts() {
+        assertEquals(82, ForumParser.count("82"))
+        assertEquals(10_100, ForumParser.count("10.1K"))
+        assertEquals(1_200_000, ForumParser.count("1,2M"))
+        assertEquals(1_234, ForumParser.count("1.234"))
+        assertEquals(0, ForumParser.count("?"))
+        assertEquals(0, ForumParser.count(null))
+    }
 }
