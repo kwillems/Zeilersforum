@@ -290,7 +290,7 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                 Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
                     Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(12.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(topic.replies.toString())
+                    Text(topic.repliesText.ifBlank { topic.replies.toString() }) // zoals de site, ook afgekort ("10.1K")
                 }
                 if (onHide != null) {
                     // Klein houden: de kaart zelf blijft het tikdoel om het onderwerp te openen.
