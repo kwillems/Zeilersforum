@@ -98,7 +98,7 @@ private val DarkZf = ZfColors(
     bar = Color(0xFF3F6E96), onBar = Color.White,
     tab = Color(0xFF555B60), onTab = Color(0xFFF0F0F0),
     title = Color(0xFFA9CBEA),
-    sticky = Color(0xFF3D3A1C),
+    sticky = Color(0xFF3A3020),
     count = Color(0xFF959BA1),
 )
 
