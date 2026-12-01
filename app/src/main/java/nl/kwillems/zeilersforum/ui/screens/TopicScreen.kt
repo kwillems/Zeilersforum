@@ -179,6 +179,12 @@ fun TopicScreen(
         }
     }
     // Naar een bericht scrollen (opgeslagen leespositie, link met #bericht of na "Naar pagina").
+    // De lijst pas tonen als hij op de goede plek staat (leesplek, eerste nieuwe bericht): anders zie je
+    // tijdens het inschuiven heel even het begin van de pagina en daarna een sprong.
+    var positioned by remember { mutableStateOf(false) }
+    LaunchedEffect(state.posts.isNotEmpty(), state.scrollTo) {
+        if (state.posts.isNotEmpty() && state.scrollTo == null) positioned = true
+    }
     LaunchedEffect(state.scrollTo, state.posts) {
         val target = state.scrollTo ?: return@LaunchedEffect
         if (state.posts.isEmpty()) return@LaunchedEffect
@@ -362,7 +368,7 @@ fun TopicScreen(
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (positioned) 1f else 0f },
                 ) {
                     // "Wie leest er mee?" hoort bovenaan het onderwerp; pas tonen als de eerste pagina er is.
                     if (state.readers.isNotEmpty() && !state.hasEarlier) item(key = "readers") {
