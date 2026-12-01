@@ -209,7 +209,7 @@ fun UpdateBanner(app: ZfApp, onOpen: () -> Unit) {
         is UpdateState.Installing -> st.release.version
         else -> null
     } ?: return
-    OutlinedCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(onClick = onOpen, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.NewReleases, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {

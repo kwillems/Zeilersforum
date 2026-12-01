@@ -223,7 +223,7 @@ fun TopicListContent(
                     ErrorPane(state.error!!, onRetry = { vm.refresh(initial = true) })
                 else -> LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
                     // Onderwerpen als een doorlopende lijst met lijntjes ertussen, zoals op de site.
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -257,15 +257,18 @@ fun TopicListContent(
     }
 }
 
-/** Kopje in een grijze balk, zoals de tabbladen van de site ("Recente discussies"). */
+/**
+ * Kopje in een grijze balk, zoals de tabbladen van de site ("Recente discussies"). [first]: bovenaan de lijst,
+ * dan zonder extra ruimte erboven (de lijst heeft zelf al een klein beetje).
+ */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = nl.kwillems.zeilersforum.ui.zf.onTab,
         modifier = modifier
-            .padding(top = 8.dp)
+            .padding(top = if (first) 0.dp else 8.dp)
             .fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
             .background(nl.kwillems.zeilersforum.ui.zf.tab)

@@ -191,6 +191,7 @@ fun HomeScreen(
                             SectionLabel(
                                 if (period == RecentPeriod.SINCE_LAST_VISIT) "Recente discussies"
                                 else "Recente discussies · ${period.label.lowercase()}",
+                                first = true,
                             )
                         }
                     })
@@ -291,12 +292,12 @@ private fun ForumIndexContent(vm: ForumIndexViewModel, onOpenCategory: (Category
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.sections.isEmpty() && state.error != null -> ErrorPane(state.error!!, onRetry = { vm.load(initial = true) })
             else -> LazyColumn(
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                state.sections.forEach { section ->
-                    item(key = "s" + section.url) { SectionLabel(section.name) }
+                state.sections.forEachIndexed { i, section ->
+                    item(key = "s" + section.url) { SectionLabel(section.name, first = i == 0) }
                     items(section.categories, key = { it.url }) { c -> CategoryCard(c, onClick = { onOpenCategory(c) }) }
                 }
             }
