@@ -18,7 +18,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
 - Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht en verwijderen, met teller voor ongelezen berichten
 - Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken"
-- In de huisstijl van zeilersforum.nl: blauwe kopbalken met het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel. Wil je liever de kleuren van je bureaubladachtergrond (Material You), zet dat dan aan onder Instellingen → Thema
+- In de huisstijl van zeilersforum.nl: blauwe kopbalken met het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel. Wil je liever de kleuren van je bureaubladachtergrond (Material You), zet dat dan aan onder Instellingen → Weergave
 - Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
 - Reageren en citeren, met bijlagen: foto's (verkleind tot max. 1024 px, net als op het forum zelf) en bestanden van de typen die het forum toestaat (pdf, gpx, docx, xlsx, zip en meer; max. 6 per bericht); een foto zet je met "Invoegen" op de plek van de cursor in je tekst
