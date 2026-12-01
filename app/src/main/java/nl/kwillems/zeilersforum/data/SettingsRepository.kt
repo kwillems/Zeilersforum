@@ -13,7 +13,7 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 data class Settings(
     val postOrder: PostOrder = PostOrder.OLDEST_FIRST,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val imageMode: ImageMode = ImageMode.ALWAYS,
     /** Eens per dag bij het openen kijken of er een nieuwe versie op GitHub staat. */
     val autoCheckUpdates: Boolean = true,
@@ -59,7 +59,7 @@ class SettingsRepository(private val context: Context) {
         Settings(
             postOrder = p[ORDER]?.let { runCatching { PostOrder.valueOf(it) }.getOrNull() } ?: PostOrder.OLDEST_FIRST,
             themeMode = p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            dynamicColor = p[DYNAMIC] ?: true,
+            dynamicColor = p[DYNAMIC] ?: false,
             imageMode = p[IMAGE_MODE]?.let { runCatching { ImageMode.valueOf(it) }.getOrNull() }
                 // Overgang van de oude aan/uit-schakelaar.
                 ?: if (p[IMAGES] == false) ImageMode.ON_TAP else ImageMode.ALWAYS,

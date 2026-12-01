@@ -57,6 +57,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -127,7 +128,7 @@ fun TopicScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     /** Houdt de lijst na "Naar het einde" even onderaan; stopt bij een andere sprong (zoals naar het begin). */
     val stayAtEndJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -178,6 +179,12 @@ fun TopicScreen(
         }
     }
     // Naar een bericht scrollen (opgeslagen leespositie, link met #bericht of na "Naar pagina").
+    // De lijst pas tonen als hij op de goede plek staat (leesplek, eerste nieuwe bericht): anders zie je
+    // tijdens het inschuiven heel even het begin van de pagina en daarna een sprong.
+    var positioned by remember { mutableStateOf(false) }
+    LaunchedEffect(state.posts.isNotEmpty(), state.scrollTo) {
+        if (state.posts.isNotEmpty() && state.scrollTo == null) positioned = true
+    }
     LaunchedEffect(state.scrollTo, state.posts) {
         val target = state.scrollTo ?: return@LaunchedEffect
         if (state.posts.isEmpty()) return@LaunchedEffect
@@ -268,37 +275,36 @@ fun TopicScreen(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            LargeTopAppBar(
+            // Even hoog als de kopbalk van de lijsten: titel van het onderwerp, daaronder klein de categorie
+            // (tik om erheen te gaan) en het aantal pagina's.
+            TopAppBar(
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = {
-                    val collapsed = scroll.state.collapsedFraction > 0.5f
                     Column {
-                        if (!collapsed) {
-                            Text("Zeilersforum", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            if (state.forumName.isNotBlank()) Text(
-                                state.forumName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = state.forumUrl?.let { u ->
-                                    Modifier.clickable(role = Role.Button) { onOpenCategory(u, state.forumName) }
-                                } ?: Modifier,
-                            )
-                        }
                         Text(
                             state.title,
-                            style = if (collapsed) LocalTextStyle.current else MaterialTheme.typography.titleLarge,
-                            maxLines = if (collapsed) 1 else 2,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (state.totalPages > 1 && !collapsed) Text(
-                            "${state.totalPages} pagina's · ${if (state.order == PostOrder.NEWEST_FIRST) "nieuwste eerst" else "oudste eerst"}",
+                        val sub = listOfNotNull(
+                            state.forumName.takeIf { it.isNotBlank() },
+                            if (state.totalPages > 1) "${state.totalPages} pagina's" else null,
+                            if (state.order == PostOrder.NEWEST_FIRST) "nieuwste eerst" else "oudste eerst",
+                        ).joinToString(" · ")
+                        Text(
+                            sub,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = nl.kwillems.zeilersforum.ui.zf.onBar.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = state.forumUrl?.takeIf { state.forumName.isNotBlank() }?.let { u ->
+                                Modifier.clickable(role = Role.Button) { onOpenCategory(u, state.forumName) }
+                            } ?: Modifier,
                         )
                     }
                 },
-                expandedHeight = 184.dp,
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") } },
                 actions = {
                     IconButton(onClick = vm::toggleOrder) {
@@ -362,7 +368,7 @@ fun TopicScreen(
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (positioned) 1f else 0f },
                 ) {
                     // "Wie leest er mee?" hoort bovenaan het onderwerp; pas tonen als de eerste pagina er is.
                     if (state.readers.isNotEmpty() && !state.hasEarlier) item(key = "readers") {

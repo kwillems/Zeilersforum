@@ -314,6 +314,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = {
                     Column {
                         Text(if (vm.box == PmBox.INBOX) "Bericht van" else "Bericht aan", style = MaterialTheme.typography.labelMedium)
@@ -456,10 +457,11 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = { Text("Nieuw bericht") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.Close, "Annuleren") } },
                 actions = {
-                    if (state.sending) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp))
+                    if (state.sending) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     else IconButton(
                         onClick = vm::send,
                         enabled = state.form != null && state.to.isNotBlank() && state.text.isNotBlank(),

@@ -409,6 +409,7 @@ fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: 
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = {
                     Column {
                         Text(when { vm.edit -> "Bericht bewerken"; vm.newTopic -> "Nieuw onderwerp"; else -> "Reageren" })
@@ -418,7 +419,7 @@ fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: 
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.Close, "Annuleren") } },
                 actions = {
                     if (state.sending) {
-                        CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp))
+                        CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     } else {
                         IconButton(
                             onClick = { vm.send(ctx) },

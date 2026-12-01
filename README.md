@@ -18,6 +18,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
 - Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht en verwijderen, met teller voor ongelezen berichten
 - Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken"
+- In de huisstijl van zeilersforum.nl: blauwe kopbalken met het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel. Wil je liever de kleuren van je bureaubladachtergrond (Material You), zet dat dan aan onder Instellingen → Thema
 - Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
 - Reageren en citeren, met bijlagen: foto's (verkleind tot max. 1024 px, net als op het forum zelf) en bestanden van de typen die het forum toestaat (pdf, gpx, docx, xlsx, zip en meer; max. 6 per bericht); een foto zet je met "Invoegen" op de plek van de cursor in je tekst
@@ -30,7 +31,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 ## Installeren
 De app staat niet in de Play Store. Je installeert hem één keer zelf; daarna werkt hij zichzelf bij.
 
-Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De app past zich aan het kleurenthema van je toestel aan en wordt donker als je toestel op donker staat.
+Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De app heeft de blauwe kleuren van het forum en wordt donker als je toestel op donker staat.
 
 ### De eerste keer
 1. Open op je Android-toestel in Chrome de [nieuwste release](https://github.com/kwillems/Zeilersforum/releases/latest) en tik op het bestand `zeilersforum-x.y.z.apk`. Het komt in **Downloads**.
@@ -63,7 +64,7 @@ Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo we
 - **Vooruit ophalen.** Recent wordt al opgehaald terwijl de app opstart; een onderwerp, categorie of privébericht zodra je erop tikt (niet eerder: het forum markeert wat je ophaalt als gelezen). De laatst bekeken pagina's worden bewaard en meteen getoond terwijl de nieuwe versie binnenkomt.
 
 ## Bouwen
-- Kotlin, Jetpack Compose en Material 3 (Material You, donkere modus, edge-to-edge)
+- Kotlin, Jetpack Compose en Material 3 (huisstijl van het forum of Material You, donkere modus, edge-to-edge); de kleuren staan in `ui/Theme.kt`
 - compileSdk/targetSdk 37 (Android 17), minSdk 26 (Android 8)
 - Pakketnaam `nl.kwillems.zeilersforum`
 
