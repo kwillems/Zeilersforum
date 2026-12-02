@@ -368,11 +368,12 @@ fun TopicScreen(
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (positioned) 1f else 0f },
                 ) {
                     // "Wie leest er mee?" hoort bovenaan het onderwerp; pas tonen als de eerste pagina er is.
                     if (state.readers.isNotEmpty() && !state.hasEarlier) item(key = "readers") {
-                        ReadersCard(state.readers, Modifier.widthIn(max = 960.dp).fillMaxWidth())
+                        ReadersCard(state.readers, Modifier.widthIn(max = ReadingWidth).fillMaxWidth())
                     }
                     items(state.posts, key = { it.id.ifBlank { it.hashCode().toString() } }) { post ->
                         PostCard(
@@ -390,7 +391,7 @@ fun TopicScreen(
                             highlightLabel = state.highlightLabel.takeIf { state.highlight == post.id },
                             isNew = state.newFrom?.let { from -> post.id.toLongOrNull()?.let { it >= from } } == true,
                             onOpenImages = onOpenImages,
-                            modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+                            modifier = Modifier.widthIn(max = ReadingWidth).fillMaxWidth(),
                         )
                     }
                     if (state.loadingMore) item {
@@ -693,3 +694,10 @@ private fun PostTag(text: String, filled: Boolean, modifier: Modifier = Modifier
             .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
+
+/**
+ * Breedte van de leeskolom: ongeveer 66 tekens per regel bij de berichtletter (16 sp, gemiddeld ±8 dp per
+ * teken) plus de binnenrand van de kaart. Smallere schermen gebruiken gewoon hun hele breedte; in de breedte
+ * en op grote tablets staan de berichten als kolom in het midden. Zelfde doel als de iOS-app (±66 tekens).
+ */
+val ReadingWidth = 568.dp
