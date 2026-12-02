@@ -23,6 +23,8 @@ data class TopicSummary(
     val sticky: Boolean = false,
     /** Aantal reacties zoals de site het toont ("82", of afgekort "10.1K"). */
     val repliesText: String = "",
+    /** Aantal keer bekeken zoals de site het toont ("1652", afgekort "620K" of "3.89M"). */
+    val viewsText: String = "",
 )
 
 data class TopicsPage(

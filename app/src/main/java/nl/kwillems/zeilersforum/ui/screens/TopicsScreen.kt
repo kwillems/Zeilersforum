@@ -301,22 +301,57 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                 Text(if (topic.replies == 1) "reactie" else "reacties", style = MaterialTheme.typography.labelSmall, color = zf.count)
             }
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                Text(
-                    topic.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = zf.title,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (topic.category.isNotBlank()) Text(
-                    topic.category,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                // Titel met rechts "N nieuw", paperclip en verbergen op één regel.
+                Row {
+                    Text(
+                        topic.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = zf.title,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                        if (topic.newCount > 0) {
+                            Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                                Text("${topic.newCount} nieuw")
+                            }
+                        }
+                        if (topic.hasAttachment) Icon(
+                            Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                        )
+                        if (onHide != null) {
+                            // Klein houden: de regel zelf blijft het tikdoel om het onderwerp te openen.
+                            IconButton(onClick = onHide, modifier = Modifier.padding(start = 2.dp).size(28.dp)) {
+                                Icon(
+                                    Icons.Outlined.VisibilityOff, "Thread verbergen",
+                                    tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                // Categorie, met rechts klein het aantal keer bekeken (direct onder de pictogrammen).
+                val views = topic.viewsText.ifBlank { if (topic.views > 0) topic.views.toString() else "" }
+                if (topic.category.isNotBlank() || views.isNotEmpty()) Row(Modifier.padding(top = 2.dp)) {
+                    Text(
+                        topic.category,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (views.isNotEmpty()) Text(
+                        "$views bekeken",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
                 Text(
                     buildString {
                         append("Laatste bericht")
@@ -329,27 +364,6 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-            }
-            // "N nieuw", paperclip en verbergen samen op één regel, rechtsboven.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                if (topic.newCount > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                        Text("${topic.newCount} nieuw")
-                    }
-                }
-                if (topic.hasAttachment) Icon(
-                    Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                )
-                if (onHide != null) {
-                    // Klein houden: de regel zelf blijft het tikdoel om het onderwerp te openen.
-                    IconButton(onClick = onHide, modifier = Modifier.padding(start = 2.dp).size(28.dp)) {
-                        Icon(
-                            Icons.Outlined.VisibilityOff, "Thread verbergen",
-                            tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

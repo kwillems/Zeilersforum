@@ -96,6 +96,7 @@ class FastParsingTest {
         assertEquals(82, ForumParser.count("82"))
         assertEquals(10_100, ForumParser.count("10.1K"))
         assertEquals(1_200_000, ForumParser.count("1,2M"))
+        assertEquals(3_890_000, ForumParser.count("3.89m"))  // aantal keer bekeken, kleine m op de site
         assertEquals(1_234, ForumParser.count("1.234"))
         assertEquals(0, ForumParser.count("?"))
         assertEquals(0, ForumParser.count(null))

@@ -42,6 +42,7 @@ object ForumParser {
                 replies = count(row.selectFirst("td.kcol-ktopicreplies strong")?.text()),
                 repliesText = row.selectFirst("td.kcol-ktopicreplies strong")?.text()?.trim().orEmpty(),
                 views = count(row.selectFirst("span.ktopic-views-number")?.text()),
+                viewsText = row.selectFirst("span.ktopic-views-number")?.text()?.trim()?.uppercase().orEmpty(),
                 lastPostBy = row.selectFirst("span.ktopic-latest-post a.kwho-user, span.ktopic-latest-post a[class^=kwho]")?.text().orEmpty(),
                 lastPostAt = row.selectFirst("span.ktopic-date")?.text().orEmpty(),
                 lastPostAgo = row.selectFirst("span.ktopic-date")?.attr("title").orEmpty(),
