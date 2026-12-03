@@ -56,6 +56,8 @@ import nl.kwillems.zeilersforum.data.ThemeMode
 import nl.kwillems.zeilersforum.ui.AppIcon
 import nl.kwillems.zeilersforum.data.AppStyle
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.layout
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -219,14 +221,14 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 "Met nieuwe berichten sinds je vorige bezoek opent het bij wat het eerst komt: je laatste plek of het eerste nieuwe bericht.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
+                modifier = Modifier.pullUp(8.dp).padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
             )
             CheckRow("Bij nieuw → oud", s.resumeNewestFirst) { scope.launch { app.settings.setResumeNewestFirst(it) } }
             if (s.resumeNewestFirst) Text(
                 "Nieuwe berichten sinds je vorige bezoek staan dan boven je leesplek.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
+                modifier = Modifier.pullUp(8.dp).padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
             )
 
             Label("Foto's in berichten", top = 12.dp)
@@ -524,11 +526,24 @@ private fun IconChoice(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Schuift iets [by] omhoog en neemt ook zoveel minder ruimte in, zodat een uitleg dicht onder zijn vinkje staat. */
+private fun Modifier.pullUp(by: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val up = by.roundToPx()
+    layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
+}
+
+/** Vinkje met tekst, compacter dan een ListItem, zodat de vinkjes en hun uitleg bij elkaar blijven. */
 @Composable
 private fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        leadingContent = { androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null) },
-        modifier = Modifier.selectable(selected = checked, onClick = { onChange(!checked) }, role = Role.Checkbox),
-    )
+    Row(
+        Modifier.fillMaxWidth()
+            .selectable(selected = checked, onClick = { onChange(!checked) }, role = Role.Checkbox)
+            .heightIn(min = 44.dp)
+            .padding(start = 14.dp, end = 16.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 18.dp))
+    }
 }
