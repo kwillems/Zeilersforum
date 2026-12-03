@@ -1,6 +1,5 @@
 package nl.kwillems.zeilersforum.ui.screens
 
-import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -178,11 +177,6 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
             ) { i -> scope.launch { app.settings.setThemeMode(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)[i]) } }
             Hint("Geldt voor elke stijl")
 
-            if (s.style == AppStyle.CLEAN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Toggle("Kleuren van je achtergrond", "Material You: de kleuren van je achtergrond in plaats van blauw", s.dynamicColor) {
-                    scope.launch { app.settings.setDynamicColor(it) }
-                }
-            }
             ListItem(
                 headlineContent = { Text("App-icoon") },
                 supportingContent = { Text(appIcon.label) },
@@ -418,12 +412,12 @@ private fun StyleCard(style: AppStyle, selected: Boolean, modifier: Modifier, on
     ) {
         val bg = when (style) {
             AppStyle.CLASSIC -> if (dark) c(0xFF16191C) else c(0xFFFFFFFF)
-            AppStyle.CLEAN -> if (dark) c(0xFF111318) else c(0xFFF4F3F8)
+            AppStyle.CLEAN -> if (dark) c(0xFF121318) else c(0xFFEFEDF4)
             AppStyle.LIME -> if (dark) c(0xFF0A0A0A) else c(0xFFEFEEEA)
         }
         val card = when (style) {
             AppStyle.CLASSIC -> if (dark) c(0xFF1D2125) else c(0xFFF2F2F2)
-            AppStyle.CLEAN -> if (dark) c(0xFF1D2024) else c(0xFFFFFFFF)
+            AppStyle.CLEAN -> if (dark) c(0xFF29292F) else c(0xFFFFFFFF)
             AppStyle.LIME -> if (dark) c(0xFF161616) else c(0xFFFFFFFF)
         }
         Column(
@@ -439,7 +433,7 @@ private fun StyleCard(style: AppStyle, selected: Boolean, modifier: Modifier, on
                 AppStyle.CLEAN -> Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(3) { i ->
                         Box(Modifier.fillMaxWidth().height(20.dp).clip(small).background(card)) {
-                            Box(Modifier.padding(start = 5.dp, top = 5.dp).width(if (i == 1) 26.dp else 34.dp).height(4.dp).background(if (dark) c(0xFFA7C8FF) else c(0xFF2F5F98)))
+                            Box(Modifier.padding(start = 5.dp, top = 5.dp).width(if (i == 1) 26.dp else 34.dp).height(4.dp).background(if (dark) c(0xFFBAC3FF) else c(0xFF515B92)))
                         }
                     }
                 }

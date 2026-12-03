@@ -1,21 +1,17 @@
 package nl.kwillems.zeilersforum.ui
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import nl.kwillems.zeilersforum.data.AppStyle
 import nl.kwillems.zeilersforum.data.ThemeMode
 
@@ -75,31 +71,83 @@ private val Dark = darkColorScheme(
 )
 
 /*
- * Stijl "Clean": zoals de app tot en met 3.0.16 was. Rustig en kaal, met alleen een blauw accent dat is
- * afgeleid van het logo, in kleine dingen (categorie, knoppen, badges).
+ * Stijl "Clean": rustig en kaal, met losse kaarten en een zacht blauwpaars accent. De kleuren zijn het
+ * Material You-palet van Koens tablet, vastgezet zodat iedereen ze krijgt, los van de eigen achtergrond.
  */
 private val CleanLight = lightColorScheme(
-    primary = Color(0xFF2F5F98),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5E3FF),
-    onPrimaryContainer = Color(0xFF001B3C),
-    secondary = Color(0xFF00658E),
-    secondaryContainer = Color(0xFFC6E7FF),
-    tertiary = Color(0xFF6B5778),
-    surface = Color(0xFFF9F9FF),
-    surfaceContainer = Color(0xFFEDEDF4),
+    primary = Color(0xFF515B92),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFDEE0FF),
+    onPrimaryContainer = Color(0xFF394379),
+    inversePrimary = Color(0xFFBAC3FF),
+    secondary = Color(0xFF5B5D72),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE0E1F9),
+    onSecondaryContainer = Color(0xFF434659),
+    tertiary = Color(0xFF77536D),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFD7F1),
+    onTertiaryContainer = Color(0xFF5D3C55),
+    background = Color(0xFFFBF8FF),
+    onBackground = Color(0xFF1B1B21),
+    surface = Color(0xFFFBF8FF),
+    onSurface = Color(0xFF1B1B21),
+    surfaceVariant = Color(0xFFE3E1EC),
+    onSurfaceVariant = Color(0xFF46464F),
+    surfaceTint = Color(0xFF515B92),
+    inverseSurface = Color(0xFF121318),
+    inverseOnSurface = Color(0xFFE4E1E9),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    outline = Color(0xFF767680),
+    outlineVariant = Color(0xFFC7C5D0),
+    surfaceBright = Color(0xFFFBF8FF),
+    surfaceDim = Color(0xFFDBD9E0),
+    surfaceContainer = Color(0xFFEFEDF4),
+    surfaceContainerHigh = Color(0xFFE9E7EF),
+    surfaceContainerHighest = Color(0xFFE4E1E9),
+    surfaceContainerLow = Color(0xFFF5F2FA),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
 )
 
 private val CleanDark = darkColorScheme(
-    primary = Color(0xFFA7C8FF),
-    onPrimary = Color(0xFF003061),
-    primaryContainer = Color(0xFF13467F),
-    onPrimaryContainer = Color(0xFFD5E3FF),
-    secondary = Color(0xFF82CFFF),
-    secondaryContainer = Color(0xFF004C6C),
-    tertiary = Color(0xFFD7BEE4),
-    surface = Color(0xFF111318),
-    surfaceContainer = Color(0xFF1D2024),
+    primary = Color(0xFFBAC3FF),
+    onPrimary = Color(0xFF222C61),
+    primaryContainer = Color(0xFF394379),
+    onPrimaryContainer = Color(0xFFDEE0FF),
+    inversePrimary = Color(0xFF515B92),
+    secondary = Color(0xFFC3C5DD),
+    onSecondary = Color(0xFF2D2F42),
+    secondaryContainer = Color(0xFF434659),
+    onSecondaryContainer = Color(0xFFE0E1F9),
+    tertiary = Color(0xFFE6BAD7),
+    onTertiary = Color(0xFF44263D),
+    tertiaryContainer = Color(0xFF5D3C55),
+    onTertiaryContainer = Color(0xFFFFD7F1),
+    background = Color(0xFF121318),
+    onBackground = Color(0xFFE4E1E9),
+    surface = Color(0xFF121318),
+    onSurface = Color(0xFFE4E1E9),
+    surfaceVariant = Color(0xFF46464F),
+    onSurfaceVariant = Color(0xFFC7C5D0),
+    surfaceTint = Color(0xFFBAC3FF),
+    inverseSurface = Color(0xFFFBF8FF),
+    inverseOnSurface = Color(0xFF1B1B21),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    outline = Color(0xFF90909A),
+    outlineVariant = Color(0xFF46464F),
+    surfaceBright = Color(0xFF39393F),
+    surfaceDim = Color(0xFF121318),
+    surfaceContainer = Color(0xFF1F1F25),
+    surfaceContainerHigh = Color(0xFF29292F),
+    surfaceContainerHighest = Color(0xFF34343A),
+    surfaceContainerLow = Color(0xFF1B1B21),
+    surfaceContainerLowest = Color(0xFF0D0E13),
 )
 
 /*
@@ -216,17 +264,13 @@ fun zfTopBarColors(): TopAppBarColors = if (!zf.classic) TopAppBarDefaults.topAp
 )
 
 @Composable
-fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, style: AppStyle = AppStyle.CLASSIC, content: @Composable () -> Unit) {
+fun ZfTheme(themeMode: ThemeMode, style: AppStyle = AppStyle.CLASSIC, content: @Composable () -> Unit) {
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val ctx = LocalContext.current
     val scheme = when {
-        // Kleuren van je achtergrond (Material You) alleen bij Clean; Classic en Lime houden hun eigen kleuren.
-        dynamicColor && style == AppStyle.CLEAN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         style == AppStyle.CLEAN -> if (dark) CleanDark else CleanLight
         style == AppStyle.LIME -> if (dark) LimeDark else LimeLight
         dark -> Dark

@@ -13,7 +13,6 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 data class Settings(
     val postOrder: PostOrder = PostOrder.OLDEST_FIRST,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = false,
     val style: AppStyle = AppStyle.CLASSIC,
     val imageMode: ImageMode = ImageMode.ALWAYS,
     /** Eens per dag bij het openen kijken of er een nieuwe versie op GitHub staat. */
@@ -62,7 +61,6 @@ class SettingsRepository(private val context: Context) {
         Settings(
             postOrder = p[ORDER]?.let { runCatching { PostOrder.valueOf(it) }.getOrNull() } ?: PostOrder.OLDEST_FIRST,
             themeMode = p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            dynamicColor = p[DYNAMIC] ?: false,
             style = p[STYLE]?.let { runCatching { AppStyle.valueOf(it) }.getOrNull() } ?: AppStyle.CLASSIC,
             imageMode = p[IMAGE_MODE]?.let { runCatching { ImageMode.valueOf(it) }.getOrNull() }
                 // Overgang van de oude aan/uit-schakelaar.
@@ -82,7 +80,6 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setPostOrder(v: PostOrder) = context.dataStore.edit { it[ORDER] = v.name }
     suspend fun setThemeMode(v: ThemeMode) = context.dataStore.edit { it[THEME] = v.name }
-    suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[DYNAMIC] = v }
     suspend fun setStyle(v: AppStyle) = context.dataStore.edit { it[STYLE] = v.name }
     suspend fun setAutoCheckUpdates(v: Boolean) = context.dataStore.edit { it[AUTO_UPDATE] = v }
     suspend fun setLastUpdateCheck(v: Long) = context.dataStore.edit { it[LAST_UPDATE_CHECK] = v }
@@ -99,7 +96,6 @@ class SettingsRepository(private val context: Context) {
     private companion object {
         val ORDER = stringPreferencesKey("post_order")
         val THEME = stringPreferencesKey("theme_mode")
-        val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val STYLE = stringPreferencesKey("app_style")
         val IMAGES = booleanPreferencesKey("load_images")
         val IMAGE_MODE = stringPreferencesKey("image_mode")

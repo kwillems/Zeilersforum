@@ -21,7 +21,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken" (Instellingen → Lezen)
 - Drie stijlen, te kiezen onder Instellingen → Uiterlijk, elk licht, donker of zoals je toestel staat:
   - **Classic**: de huisstijl van zeilersforum.nl, met blauwe kopbalken en het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel
-  - **Clean**: rustig en kaal, met losse kaarten, zoals de app tot en met 3.0.16. Alleen hier kun je ook de kleuren van je achtergrond gebruiken (Material You)
+  - **Clean**: rustig en kaal, met losse kaarten, in zacht blauwpaars
   - **Lime**: onderwerpen als tegels in rijen naast elkaar (rechtop twee, in de breedte drie), tegels met nieuwe berichten in zachtgeel met het aantal groot erop, een zwevend menu onderaan en bovenaan het zeillogo. Recent begint met een begroeting en een geel blok met nieuwe reacties in de onderwerpen waaraan je hebt meegedaan
 - Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → Uiterlijk → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
@@ -68,7 +68,7 @@ Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo we
 - **Vooruit ophalen.** Recent wordt al opgehaald terwijl de app opstart; een onderwerp of privébericht zodra je erop tikt, een categorie al zodra je hem aanraakt (niet eerder: het forum markeert wat je ophaalt als gelezen). De laatst bekeken pagina's worden bewaard en meteen getoond terwijl de nieuwe versie binnenkomt.
 
 ## Bouwen
-- Kotlin, Jetpack Compose en Material 3 (drie stijlen: Classic, Clean en Lime, plus Material You bij Clean; donkere modus, edge-to-edge); de kleuren staan in `ui/Theme.kt`, de stijlen in `AppStyle` in `data/Models.kt`
+- Kotlin, Jetpack Compose en Material 3 (drie stijlen: Classic, Clean en Lime; donkere modus, edge-to-edge); de kleuren staan in `ui/Theme.kt`, de stijlen in `AppStyle` in `data/Models.kt`
 - compileSdk/targetSdk 37 (Android 17), minSdk 26 (Android 8)
 - Pakketnaam `nl.kwillems.zeilersforum`
 
