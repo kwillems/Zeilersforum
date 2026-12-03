@@ -414,6 +414,19 @@ class TopicViewModel(
         }
     }
 
+    /** Meldt een bericht aan de moderators. */
+    fun reportPost(post: Post, reason: String, text: String) {
+        val url = post.reportUrl ?: return
+        viewModelScope.launch {
+            runCatching { app.forum.reportPost(url, reason, text) }
+                .onSuccess { _state.update { it.copy(notice = "Melding verstuurd naar de moderators") } }
+                .onFailure { e -> _state.update { it.copy(error = e.friendly()) } }
+        }
+    }
+
+    val ignoredUsers get() = app.ignoredUsers
+    val username get() = app.forum.username
+
     val webUrl: String get() = baseUrl
 
     companion object {

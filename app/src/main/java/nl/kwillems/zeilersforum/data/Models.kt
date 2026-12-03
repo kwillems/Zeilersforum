@@ -108,7 +108,8 @@ sealed interface Block {
     /** Opgemaakte tekst als (vereenvoudigde) HTML. */
     data class Text(val html: String) : Block
     data class Image(val src: String, val link: String?) : Block
-    data class Quote(val blocks: List<Block>) : Block
+    /** Citaat; [author] uit de regel "X schreef :" erboven (null als die er niet staat). */
+    data class Quote(val blocks: List<Block>, val author: String? = null) : Block
     data class Video(val url: String) : Block
     /** Tabel: rijen met cellen; alle rijen even lang. */
     data class Table(val rows: List<List<Cell>>) : Block
@@ -140,6 +141,8 @@ data class Post(
     val editUrl: String? = null,
     /** Link "Verwijder" (alleen bij je eigen bericht, zolang de site het toestaat). */
     val deleteUrl: String? = null,
+    /** Link "Rapporteren aan moderator" (alleen als je bent ingelogd). */
+    val reportUrl: String? = null,
 )
 
 data class TopicPage(

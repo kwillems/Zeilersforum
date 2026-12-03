@@ -603,6 +603,25 @@ class ForumRepository(
         ForumParser.deleteError(html)?.let { throw ForumException(it) }
     }
 
+    /**
+     * Meldt een bericht aan de moderators, via het formulier achter "Rapporteren aan moderator".
+     * [reason] komt als onderwerp bij de moderators binnen, [text] als toelichting.
+     */
+    suspend fun reportPost(reportUrl: String, reason: String, text: String) {
+        val html = getAsMember(reportUrl)
+        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+        val (action, fields) = withContext(Dispatchers.Default) { ForumParser.reportForm(html, reportUrl) }
+            ?: throw ForumException("Melden kan nu niet")
+        val body = FormBody.Builder().apply {
+            fields.forEach { (k, v) -> add(k, v) }
+            add("reason", reason)
+            add("text", text)
+        }.build()
+        val result = post(action, body)
+        debugDump?.invoke("na_melden", withContext(Dispatchers.Default) { redact(result, action) })
+        ForumParser.reportError(result)?.let { throw ForumException(it) }
+    }
+
     /** Formulier voor een nieuw onderwerp, via de link "Nieuw onderwerp" van een categorie. */
     suspend fun newTopicForm(createUrl: String): PostForm {
         val html = forumPage(createUrl)

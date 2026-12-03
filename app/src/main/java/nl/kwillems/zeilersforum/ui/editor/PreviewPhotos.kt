@@ -24,7 +24,7 @@ object PreviewPhotos {
     fun withPhotos(blocks: List<Block>, uris: Map<Int, String>): List<Block> = blocks.flatMap { b ->
         when (b) {
             is Block.Text -> split(b.html, uris)
-            is Block.Quote -> listOf(Block.Quote(withPhotos(b.blocks, uris)))
+            is Block.Quote -> listOf(b.copy(blocks = withPhotos(b.blocks, uris)))
             else -> listOf(b)
         }
     }

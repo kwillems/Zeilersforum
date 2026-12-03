@@ -237,6 +237,7 @@ object ForumParser {
             plainText = textEl?.let { plainText(it) }.orEmpty(),
             editUrl = actionLink(table, "edit"),
             deleteUrl = actionLink(table, "delete"),
+            reportUrl = table.selectFirst("a[href*=/report/]")?.url("href")?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -351,6 +352,11 @@ object ForumParser {
     fun previewBlocks(html: String): List<Block> = contentBlocks(Jsoup.parseBodyFragment(html, BASE).body())
 
     private val TAG = Regex("<[^>]*>")
+    private val QUOTE_AUTHOR = Regex("^(.+?)\\s+(schreef|wrote)\\s*:?\\s*$")
+
+    /** Naam uit "brambo schreef :" (de kop die Kunena boven een citaat zet), of null. */
+    internal fun quoteAuthor(b: Element): String? =
+        QUOTE_AUTHOR.find(b.text().trim())?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Of (vereenvoudigde) HTML zichtbare tekst bevat. */
     internal fun hasText(html: String): Boolean =
@@ -385,9 +391,12 @@ object ForumParser {
                         flush()
                         out += Block.Video(videoUrl(node.url("src")))
                     }
+                    // "X schreef :" vlak boven een citaat: wordt de kop van dat citaat (zie hieronder).
+                    node.tagName() == "b" && quoteAuthor(node) != null && node.nextElementSibling()?.hasClass("kmsgtext-quote") == true -> Unit
                     node.hasClass("kmsgtext-quote") || node.hasClass("uddeim-replyquote") || node.tagName() == "blockquote" -> {
                         flush()
-                        out += Block.Quote(contentBlocks(node))
+                        val author = node.previousElementSibling()?.takeIf { it.tagName() == "b" }?.let(::quoteAuthor)
+                        out += Block.Quote(contentBlocks(node), author)
                     }
                     node.tagName() in setOf("script", "style") -> Unit
                     node.tagName() == "table" -> {
@@ -673,6 +682,21 @@ object ForumParser {
         if (Regex("""succesvol\s+verwijderd|is\s+verwijderd""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return null
         return Jsoup.parse(html).selectFirst("div.alert-error div.alert-message, div.alert-error")?.text()?.takeIf { it.isNotBlank() }
     }
+
+    /**
+     * Het meldformulier ("Rapporteren aan moderator"): adres en verborgen velden (onderwerp, bericht en het
+     * beveiligingstoken). De reden en je toelichting komen erbij in de velden "reason" en "text".
+     */
+    fun reportForm(html: String, url: String): Pair<String, Map<String, String>>? {
+        val form = Jsoup.parse(html, url).selectFirst("form.kform-report") ?: return null
+        val fields = LinkedHashMap<String, String>()
+        form.select("input[type=hidden][name]").forEach { fields[it.attr("name")] = it.attr("value") }
+        return form.url("action").ifBlank { url } to fields
+    }
+
+    /** Melding gelukt? Een foutmelding van de site, of null als alles goed ging. */
+    fun reportError(html: String): String? =
+        Jsoup.parse(html).selectFirst("div.alert-error, div.alert-danger")?.text()?.takeIf { it.isNotBlank() }
 
     fun pageError(html: String): String? = pageError(Jsoup.parse(html))
 

@@ -33,6 +33,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
@@ -133,6 +136,13 @@ fun TopicScreen(
     val stayAtEndJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var menu by remember { mutableStateOf(false) }
     var pagePicker by remember { mutableStateOf(false) }
+    val ignored by vm.ignoredUsers.items.collectAsStateWithLifecycle()
+    val ignoredKeys = remember(ignored) { nl.kwillems.zeilersforum.data.IgnoredUsers.keys(ignored) }
+    val me by vm.username.collectAsStateWithLifecycle()
+    var reporting by remember { mutableStateOf<Post?>(null) }
+    reporting?.let { p ->
+        ReportDialog(p, onDismiss = { reporting = null }) { reason, text -> reporting = null; vm.reportPost(p, reason, text) }
+    }
 
     LaunchedEffect(refresh) {
         if (refresh) {
@@ -386,6 +396,19 @@ fun TopicScreen(
                             },
                             onEdit = post.editUrl?.let { url -> { onEdit(url, state.title) } },
                             onDelete = post.deleteUrl?.let { { vm.deletePost(post) } },
+                            onReport = post.reportUrl?.let { { reporting = post } },
+                            ignored = nl.kwillems.zeilersforum.data.IgnoredUsers.key(post.author) in ignoredKeys,
+                            ignoredAuthors = ignoredKeys,
+                            onIgnore = if (post.author.isBlank() || post.author.equals(me, ignoreCase = true)) null else { on ->
+                                if (on) {
+                                    vm.ignoredUsers.ignore(post.author)
+                                    scope.launch {
+                                        snackbar.currentSnackbarData?.dismiss()
+                                        val r = snackbar.showSnackbar("${post.author} wordt genegeerd", actionLabel = "Ongedaan maken", duration = androidx.compose.material3.SnackbarDuration.Long)
+                                        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.ignoredUsers.unignore(post.author)
+                                    }
+                                } else vm.ignoredUsers.unignore(post.author)
+                            },
                             deleting = state.deleting == post.id,
                             highlight = state.highlight == post.id,
                             highlightLabel = state.highlightLabel.takeIf { state.highlight == post.id },
@@ -479,6 +502,14 @@ private fun PostCard(
     onDelete: (() -> Unit)?,
     deleting: Boolean,
     onOpenImages: (List<String>, Int) -> Unit,
+    /** Melden aan de moderators (alleen als de site de link geeft, dus als je bent ingelogd). */
+    onReport: (() -> Unit)? = null,
+    /** Schrijver negeert (true) of niet meer (false); null bij je eigen berichten. */
+    onIgnore: ((Boolean) -> Unit)? = null,
+    /** Schrijver wordt genegeerd: bericht ingeklapt, met een knop om het toch te tonen. */
+    ignored: Boolean = false,
+    /** Alle leden die je negeert (kleine letters), voor citaten in dit bericht. */
+    ignoredAuthors: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
     /** Even laten oplichten: hier ben je naartoe gesprongen. */
     highlight: Boolean = false,
@@ -526,6 +557,21 @@ private fun PostCard(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuleren") } },
         )
+    }
+    var reveal by rememberSaveable(post.id) { mutableStateOf(false) }
+    if (ignored && !reveal) {
+        androidx.compose.material3.OutlinedCard(modifier) {
+            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                Text(
+                    "Bericht van ${post.author} verborgen",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 10.dp).weight(1f),
+                )
+                TextButton(onClick = { reveal = true }) { Text("Tonen") }
+            }
+        }
+        return
     }
     val inline = remember(post) { inlineImages(post.blocks) }
     val images = remember(post) { (inline + post.attachments.filter { it.isImage }.map { it.url }).distinct() }
@@ -588,12 +634,31 @@ private fun PostCard(
                     }
                     Text("#${post.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                 }
+                if (onReport != null || onIgnore != null) Box {
+                    var postMenu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { postMenu = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.MoreVert, "Meer bij dit bericht", tint = MaterialTheme.colorScheme.outline)
+                    }
+                    DropdownMenu(expanded = postMenu, onDismissRequest = { postMenu = false }) {
+                        if (onReport != null) DropdownMenuItem(
+                            text = { Text("Melden aan moderators") },
+                            leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                            onClick = { postMenu = false; onReport() },
+                        )
+                        if (onIgnore != null) DropdownMenuItem(
+                            text = { Text(if (ignored) "${post.author} niet meer negeren" else "${post.author} negeren") },
+                            leadingIcon = { Icon(if (ignored) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null) },
+                            onClick = { postMenu = false; onIgnore(!ignored) },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.size(12.dp))
             PostContent(
                 blocks = post.blocks,
                 loadImages = loadImages,
                 onImageClick = { src -> onOpenImages(images, images.indexOf(src).coerceAtLeast(0)) },
+                ignoredAuthors = ignoredAuthors,
             )
             if (extra.isNotEmpty()) {
                 Text(
@@ -652,6 +717,39 @@ private fun PostCard(
             }
         }
     }
+}
+
+/** Venster om een bericht te melden: een korte reden (verplicht) en eventueel een toelichting. */
+@Composable
+private fun ReportDialog(post: Post, onDismiss: () -> Unit, onSend: (reason: String, text: String) -> Unit) {
+    var reason by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bericht melden") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Je melding over het bericht van ${post.author} (#${post.id}) gaat naar de moderators van het forum.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = reason, onValueChange = { reason = it.take(100) },
+                    label = { Text("Reden") }, placeholder = { Text("Bijvoorbeeld: beledigend, spam") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = text, onValueChange = { text = it },
+                    label = { Text("Toelichting (mag leeg)") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSend(reason.trim(), text.trim()) }, enabled = reason.isNotBlank()) { Text("Versturen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuleren") } },
+    )
 }
 
 /** Foto's in de tekst van een bericht, ook die in citaten (in volgorde). */

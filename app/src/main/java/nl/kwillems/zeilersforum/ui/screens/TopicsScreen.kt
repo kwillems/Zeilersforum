@@ -199,9 +199,15 @@ fun TopicListContent(
     val state by vm.state.collectAsStateWithLifecycle()
     val hideEnabled = vm.app.settings.settings.collectAsStateWithLifecycle(initialValue = null).value?.hideTopics == true
     val hidden by vm.app.hiddenTopics.items.collectAsStateWithLifecycle()
-    val topics = remember(state.topics, hidden, hideEnabled) {
-        if (!hideEnabled || hidden.isEmpty()) state.topics
+    val ignored by vm.app.ignoredUsers.items.collectAsStateWithLifecycle()
+    val topics = remember(state.topics, hidden, hideEnabled, ignored) {
+        val visible = if (!hideEnabled || hidden.isEmpty()) state.topics
         else hidden.mapTo(HashSet()) { it.id }.let { ids -> state.topics.filter { it.id !in ids } }
+        // Onderwerpen gestart door leden die je negeert, weglaten.
+        if (ignored.isEmpty()) visible
+        else nl.kwillems.zeilersforum.data.IgnoredUsers.keys(ignored).let { keys ->
+            visible.filter { nl.kwillems.zeilersforum.data.IgnoredUsers.key(it.author) !in keys }
+        }
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

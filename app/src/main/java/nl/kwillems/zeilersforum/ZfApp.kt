@@ -30,6 +30,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     lateinit var readingPositions: nl.kwillems.zeilersforum.data.ReadingPositions
         private set
     lateinit var hiddenTopics: nl.kwillems.zeilersforum.data.HiddenTopics
+    lateinit var ignoredUsers: nl.kwillems.zeilersforum.data.IgnoredUsers
         private set
 
     /**
@@ -54,6 +55,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         settings = SettingsRepository(this)
         readingPositions = nl.kwillems.zeilersforum.data.ReadingPositions(getSharedPreferences("reading", MODE_PRIVATE))
         hiddenTopics = nl.kwillems.zeilersforum.data.HiddenTopics(getSharedPreferences("hidden_topics", MODE_PRIVATE))
+        ignoredUsers = nl.kwillems.zeilersforum.data.IgnoredUsers(getSharedPreferences("ignored_users", MODE_PRIVATE))
         startRecentPrefetch()
         updates = nl.kwillems.zeilersforum.data.UpdateManager(this, client, settings)
         if (BuildConfig.DEBUG) {

@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Person
@@ -80,6 +81,26 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
     val hidden by app.hiddenTopics.items.collectAsStateWithLifecycle()
     var showHidden by remember { mutableStateOf(false) }
     var chooseIcon by remember { mutableStateOf(false) }
+    val ignoredUsers by app.ignoredUsers.items.collectAsStateWithLifecycle()
+    var showIgnored by remember { mutableStateOf(false) }
+
+    if (showIgnored) AlertDialog(
+        onDismissRequest = { showIgnored = false },
+        title = { Text("Genegeerde leden") },
+        text = {
+            if (ignoredUsers.isEmpty()) Text("Je negeert niemand meer.")
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                ignoredUsers.forEach { u ->
+                    ListItem(
+                        headlineContent = { Text(u.name) },
+                        trailingContent = { TextButton(onClick = { app.ignoredUsers.unignore(u.name) }) { Text("Niet meer negeren") } },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showIgnored = false }) { Text("Sluiten") } },
+    )
 
     if (chooseIcon) AlertDialog(
         onDismissRequest = { chooseIcon = false },
@@ -273,6 +294,18 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                     )
                 }
             }
+            ListItem(
+                headlineContent = { Text("Genegeerde leden" + if (ignoredUsers.isNotEmpty()) " (${ignoredUsers.size})" else "") },
+                supportingContent = {
+                    Text(
+                        if (ignoredUsers.isEmpty()) "Negeer iemand via ⋮ bij een bericht. Hun berichten worden ingeklapt, hun onderwerpen en privéberichten verborgen."
+                        else "Tik om te zien wie je negeert, of iemand weer te tonen",
+                    )
+                },
+                leadingContent = { Icon(Icons.Outlined.PersonOff, null) },
+                trailingContent = if (ignoredUsers.isNotEmpty()) { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } } else null,
+                modifier = if (ignoredUsers.isNotEmpty()) Modifier.selectable(selected = false, role = Role.Button, onClick = { showIgnored = true }) else Modifier,
+            )
             }
 
             // ---------- Schrijven ----------

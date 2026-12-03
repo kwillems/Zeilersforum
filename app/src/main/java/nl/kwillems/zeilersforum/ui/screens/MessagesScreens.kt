@@ -108,6 +108,7 @@ data class PmListState(
 class PmListViewModel(private val app: ZfApp) : ViewModel() {
     private val _state = MutableStateFlow(PmListState())
     val state: StateFlow<PmListState> = _state
+    val ignoredUsers get() = app.ignoredUsers
     private var job: Job? = null
 
     fun setBox(box: PmBox) {
@@ -162,6 +163,14 @@ fun PmListContent(
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    // Postvak in: berichten van leden die je negeert weglaten.
+    val ignored by vm.ignoredUsers.items.collectAsStateWithLifecycle()
+    val shown = remember(state.items, state.box, ignored) {
+        if (state.box != PmBox.INBOX || ignored.isEmpty()) state.items
+        else nl.kwillems.zeilersforum.data.IgnoredUsers.keys(ignored).let { keys ->
+            state.items.filter { nl.kwillems.zeilersforum.data.IgnoredUsers.key(it.partner) !in keys }
+        }
+    }
     val listState = rememberLazyListState()
     // Bij terugkeren (na lezen, beantwoorden of verwijderen) de lijst stil verversen.
     LifecycleResumeEffect(Unit) {
@@ -201,11 +210,11 @@ fun PmListContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(state.items, key = { it.id }) { m -> PmRow(m, state.box, onClick = { onOpen(m, state.box) }) }
+                    items(shown, key = { it.id }) { m -> PmRow(m, state.box, onClick = { onOpen(m, state.box) }) }
                     if (state.loading) item {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                     }
-                    if (!state.loading && state.items.isEmpty()) item {
+                    if (!state.loading && shown.isEmpty()) item {
                         Text("Geen berichten", color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(16.dp))
                     }
                 }

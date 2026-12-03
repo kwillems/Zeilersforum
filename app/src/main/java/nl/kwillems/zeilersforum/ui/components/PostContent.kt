@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -65,13 +66,15 @@ fun PostContent(
     loadImages: Boolean,
     onImageClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Leden die je negeert (kleine letters): hun citaten worden ingeklapt. */
+    ignoredAuthors: Set<String> = emptySet(),
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is Block.Text -> HtmlText(block.html)
                 is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
-                is Block.Quote -> QuoteBox(block.blocks, loadImages, onImageClick)
+                is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors)
                 is Block.Video -> VideoCard(block.url)
                 is Block.Table -> TableBox(block)
             }
@@ -142,10 +145,14 @@ private fun TableBox(table: Block.Table) {
 }
 
 @Composable
-private fun QuoteBox(blocks: List<Block>, loadImages: Boolean, onImageClick: (String) -> Unit) {
+private fun QuoteBox(quote: Block.Quote, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>) {
     // De streep links wordt getekend in plaats van gemeten: IntrinsicSize kan niet met foto's
     // (SubcomposeAsyncImage) in het citaat en liet de app dan crashen.
     val bar = MaterialTheme.colorScheme.primary
+    val author = quote.author
+    // Citaat van iemand die je negeert: ingeklapt, met een knop om het toch te lezen.
+    var reveal by rememberSaveable(quote.hashCode()) { mutableStateOf(false) }
+    val hidden = author != null && !reveal && nl.kwillems.zeilersforum.data.IgnoredUsers.key(author) in ignoredAuthors
     Box(
         Modifier
             .fillMaxWidth()
@@ -153,7 +160,21 @@ private fun QuoteBox(blocks: List<Block>, loadImages: Boolean, onImageClick: (St
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) },
     ) {
-        PostContent(blocks, loadImages, onImageClick, Modifier.padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp))
+        if (hidden) Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Citaat van $author verborgen",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { reveal = true }) { Text("Tonen") }
+        } else Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)) {
+            if (author != null) Text(
+                "$author schreef:",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            PostContent(quote.blocks, loadImages, onImageClick, ignoredAuthors = ignoredAuthors)
+        }
     }
 }
 
