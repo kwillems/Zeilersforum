@@ -7,7 +7,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 ## Functies
 - Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan / zelf gestart)
 - Nieuw onderwerp starten vanuit een categorie
-- Onderwerpen lezen met foto's, citaten, tabellen, smileys (als emoji), video-links en bijlagen; op een tablet in een leeskolom van zo'n 66 tekens per regel, in de breedte in het midden
+- Onderwerpen lezen met foto's, citaten (met wie het schreef), tabellen, smileys (als emoji), video-links, bijlagen en spoilers (ingeklapt, met Tonen); op een tablet in een leeskolom van zo'n 66 tekens per regel, in de breedte in het midden
 - In de lijsten van onderwerpen ook hoe vaak een onderwerp bekeken is
 - Volgorde van berichten instelbaar: **oud → nieuw** of **nieuw → oud** (knop ⇅ in een onderwerp, of via Instellingen)
 - Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Lezen (standaard alleen bij oud → nieuw); bij nieuw → oud staan nieuwe berichten dan boven je leesplek. Links naar een bepaald bericht springen naar dat bericht
@@ -15,6 +15,8 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Na een sprong licht de kop van het bericht even op, met een labeltje dat zegt waarom: "Hier was je", "Eerste nieuwe", "Jouw bericht" of "Gelinkt bericht"
 - Naar een bepaalde pagina springen, of met de pijlen linksonder in één keer naar het begin of het einde van een onderwerp (ook bij heel lange onderwerpen)
 - Threads verbergen: zet het aan onder Instellingen → Lezen → Threads verbergen; dan staat er bij elke thread in Recent, Forum en Mijn een knop (doorgestreept oog) om die weg te halen, met "Ongedaan maken". Onder Instellingen zie je welke threads verborgen zijn en kun je ze weer tonen
+- Leden negeren: via ⋮ bij een bericht. Hun berichten en citaten worden ingeklapt (met Tonen), hun onderwerpen en privéberichten weggelaten. Alleen op je eigen toestel; terugdraaien onder Instellingen → Lezen → Genegeerde leden
+- Berichten melden aan de moderators: via ⋮ bij een bericht, met een reden en eventueel een toelichting (het meldformulier van het forum; alleen als je bent ingelogd)
 - Fotoviewer met zoomen en vegen
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
 - Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht en verwijderen, met teller voor ongelezen berichten
@@ -26,6 +28,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → Uiterlijk → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
 - Reageren en citeren, met bijlagen: foto's (verkleind tot max. 1024 px, net als op het forum zelf) en bestanden van de typen die het forum toestaat (pdf, gpx, docx, xlsx, zip en meer; max. 6 per bericht); een foto zet je met "Invoegen" op de plek van de cursor in je tekst
+- Emoji: het forum kan tekens van 4 bytes niet opslaan (de database gebruikt utf8mb3) en geeft dan de fout "Illegal mix of collations". De app zet gezichtjes waar het forum een smiley voor heeft om naar die smiley (🙂 wordt `:)`, 😉 wordt `;)`), en laat andere emoji zoals 👍 weg, na een waarschuwing vooraf. Tekens als ☺, ❤ en ⛵ werken gewoon
 - Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
@@ -91,6 +94,8 @@ Bij een release horen drie bestanden: de APK en de twee snelheidsprofielen uit `
 | `data/ForumParser.kt` | Alles wat afhangt van de HTML-opbouw van de site (Joomla + Kunena, template blue_eagle) |
 | `data/ForumRepository.kt` | Pagina's ophalen, inloggen (Community Builder), reageren |
 | `data/PersistentCookieJar.kt` | Cookies bewaren zodat je ingelogd blijft |
+| `data/ForumText.kt` | Tekst klaarmaken voor het forum: emoji naar smileys, of weglaten wat de database niet kan opslaan |
+| `data/IgnoredUsers.kt` | Leden die je negeert (alleen op het toestel) |
 | `data/CredentialStore.kt` | Versleutelde opslag van gebruikersnaam en wachtwoord |
 | `data/UpdateManager.kt` | Nieuwe versies zoeken, downloaden, controleren en installeren (met snelheidsprofiel) |
 | `ui/screens/*` | De schermen |
