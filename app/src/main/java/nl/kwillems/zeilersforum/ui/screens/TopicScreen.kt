@@ -757,6 +757,7 @@ private fun inlineImages(blocks: List<Block>): List<String> = blocks.flatMap {
     when (it) {
         is Block.Image -> listOf(it.src)
         is Block.Quote -> inlineImages(it.blocks)
+        is Block.Spoiler -> inlineImages(it.blocks)
         else -> emptyList()
     }
 }

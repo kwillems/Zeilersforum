@@ -118,6 +118,7 @@ object ForumParser {
                     val c = el.clone()
                     c.select("img").forEach { img -> if (isSmiley(img)) img.replaceWith(TextNode(smileyText(img))) else img.remove() }
                     c.select("div.kmsgtext-quote").remove()
+                    c.select("div.kspoiler").forEach { it.replaceWith(TextNode("[spoiler]")) }
                     c.html()
                 }.orEmpty(),
                 category = t.selectFirst("div.resultcat a")?.text().orEmpty(),
@@ -352,6 +353,11 @@ object ForumParser {
     fun previewBlocks(html: String): List<Block> = contentBlocks(Jsoup.parseBodyFragment(html, BASE).body())
 
     private val TAG = Regex("<[^>]*>")
+
+    /** Eigen titel van een spoiler, of null bij de standaardtitel van de site ("Waarschuwing: Spoiler!"). */
+    private fun spoilerTitle(sp: Element): String? =
+        sp.selectFirst("span.kspoiler-title")?.text()?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.contains("Spoiler!", ignoreCase = true) }
     private val QUOTE_AUTHOR = Regex("^(.+?)\\s+(schreef|wrote)\\s*:?\\s*$")
 
     /** Naam uit "brambo schreef :" (de kop die Kunena boven een citaat zet), of null. */
@@ -375,7 +381,7 @@ object ForumParser {
         }
 
         fun containsBlock(el: Element): Boolean =
-            el.select("img").any { !isSmiley(it) } || el.selectFirst("iframe, div.kmsgtext-quote, div.uddeim-replyquote, blockquote") != null
+            el.select("img").any { !isSmiley(it) } || el.selectFirst("iframe, div.kmsgtext-quote, div.uddeim-replyquote, blockquote, div.kspoiler") != null
 
         fun walk(node: Node, link: String?) {
             when (node) {
@@ -390,6 +396,10 @@ object ForumParser {
                     node.tagName() == "iframe" -> {
                         flush()
                         out += Block.Video(videoUrl(node.url("src")))
+                    }
+                    node.hasClass("kspoiler") -> {
+                        flush()
+                        out += Block.Spoiler(spoilerTitle(node), contentBlocks(node.selectFirst("div.kspoiler-content") ?: node))
                     }
                     // "X schreef :" vlak boven een citaat: wordt de kop van dat citaat (zie hieronder).
                     node.tagName() == "b" && quoteAuthor(node) != null && node.nextElementSibling()?.hasClass("kmsgtext-quote") == true -> Unit
@@ -461,6 +471,11 @@ object ForumParser {
     fun plainText(root: Element): String {
         val copy = root.clone()
         copy.select("div.kmsgtext-quote, blockquote").remove()
+        // Spoiler weer als BBCode, zodat hij in een citaat een spoiler blijft.
+        copy.select("div.kspoiler").forEach { sp ->
+            val t = spoilerTitle(sp)
+            sp.replaceWith(TextNode("[spoiler" + (t?.let { "=$it" } ?: "") + "]" + (sp.selectFirst("div.kspoiler-content")?.text().orEmpty()) + "[/spoiler]"))
+        }
         copy.select("img").forEach { if (isSmiley(it)) it.replaceWith(TextNode(smileyText(it))) else it.remove() }
         copy.select("br").append("\\n")
         copy.select("div, p, tr").prepend("\\n")

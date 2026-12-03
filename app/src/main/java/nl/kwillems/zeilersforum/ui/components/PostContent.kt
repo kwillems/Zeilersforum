@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +77,7 @@ fun PostContent(
                 is Block.Text -> HtmlText(block.html)
                 is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
                 is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors)
+                is Block.Spoiler -> SpoilerBox(block, loadImages, onImageClick, ignoredAuthors)
                 is Block.Video -> VideoCard(block.url)
                 is Block.Table -> TableBox(block)
             }
@@ -175,6 +178,39 @@ private fun QuoteBox(quote: Block.Quote, loadImages: Boolean, onImageClick: (Str
             )
             PostContent(quote.blocks, loadImages, onImageClick, ignoredAuthors = ignoredAuthors)
         }
+    }
+}
+
+/** Spoiler: een balk met de titel; de inhoud pas na een tik, net als op de site. */
+@Composable
+private fun SpoilerBox(spoiler: Block.Spoiler, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>) {
+    var open by rememberSaveable(spoiler.hashCode()) { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (open) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null,
+                tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp),
+            )
+            Text(
+                spoiler.title ?: "Spoiler",
+                style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
+                modifier = Modifier.padding(start = 10.dp).weight(1f),
+            )
+            TextButton(onClick = { open = !open }) { Text(if (open) "Verbergen" else "Tonen") }
+        }
+        if (open) PostContent(
+            spoiler.blocks, loadImages, onImageClick,
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), ignoredAuthors,
+        )
     }
 }
 

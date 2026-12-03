@@ -25,6 +25,7 @@ object PreviewPhotos {
         when (b) {
             is Block.Text -> split(b.html, uris)
             is Block.Quote -> listOf(b.copy(blocks = withPhotos(b.blocks, uris)))
+            is Block.Spoiler -> listOf(b.copy(blocks = withPhotos(b.blocks, uris)))
             else -> listOf(b)
         }
     }

@@ -110,6 +110,8 @@ sealed interface Block {
     data class Image(val src: String, val link: String?) : Block
     /** Citaat; [author] uit de regel "X schreef :" erboven (null als die er niet staat). */
     data class Quote(val blocks: List<Block>, val author: String? = null) : Block
+    /** Spoiler ([spoiler=titel]…[/spoiler]): ingeklapt tot je hem opent. [title] null = zonder eigen titel. */
+    data class Spoiler(val title: String?, val blocks: List<Block>) : Block
     data class Video(val url: String) : Block
     /** Tabel: rijen met cellen; alle rijen even lang. */
     data class Table(val rows: List<List<Cell>>) : Block
