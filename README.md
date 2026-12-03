@@ -7,22 +7,26 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 ## Functies
 - Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan / zelf gestart)
 - Nieuw onderwerp starten vanuit een categorie
-- Onderwerpen lezen met foto's, citaten, tabellen, smileys (als emoji), video-links en bijlagen
+- Onderwerpen lezen met foto's, citaten, tabellen, smileys (als emoji), video-links en bijlagen; op een tablet in een leeskolom van zo'n 66 tekens per regel, in de breedte in het midden
+- In de lijsten van onderwerpen ook hoe vaak een onderwerp bekeken is
 - Volgorde van berichten instelbaar: **oud → nieuw** of **nieuw → oud** (knop ⇅ in een onderwerp, of via Instellingen)
-- Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Berichten sorteren (standaard alleen bij oud → nieuw). Links naar een bepaald bericht springen naar dat bericht
+- Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Lezen (standaard alleen bij oud → nieuw); bij nieuw → oud staan nieuwe berichten dan boven je leesplek. Links naar een bepaald bericht springen naar dat bericht
 - Nieuwe berichten: heeft een onderwerp nieuwe berichten, dan krijgen die het label "Nieuw". Bij oud → nieuw opent het onderwerp bij wat het eerst komt: waar je was gebleven, of het eerste nieuwe bericht. Verliet je het onderwerp halverwege, dan begin je dus waar je was en kom je vanzelf bij de nieuwe berichten; had je alles gelezen, dan begin je bij het eerste nieuwe bericht. Staat "verder waar je was" voor oud → nieuw uit, dan opent het altijd bij het eerste nieuwe bericht
 - Na een sprong licht de kop van het bericht even op, met een labeltje dat zegt waarom: "Hier was je", "Eerste nieuwe", "Jouw bericht" of "Gelinkt bericht"
 - Naar een bepaalde pagina springen, of met de pijlen linksonder in één keer naar het begin of het einde van een onderwerp (ook bij heel lange onderwerpen)
-- Threads verbergen: zet het aan onder Instellingen → Threads verbergen; dan staat er bij elke thread in Recent, Forum en Mijn een knop (doorgestreept oog) om die weg te halen, met "Ongedaan maken". Onder Instellingen zie je welke threads verborgen zijn en kun je ze weer tonen
+- Threads verbergen: zet het aan onder Instellingen → Lezen → Threads verbergen; dan staat er bij elke thread in Recent, Forum en Mijn een knop (doorgestreept oog) om die weg te halen, met "Ongedaan maken". Onder Instellingen zie je welke threads verborgen zijn en kun je ze weer tonen
 - Fotoviewer met zoomen en vegen
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
 - Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht en verwijderen, met teller voor ongelezen berichten
-- Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken"
-- In de huisstijl van zeilersforum.nl: blauwe kopbalken met het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel. Wil je liever de kleuren van je bureaubladachtergrond (Material You), zet dat dan aan onder Instellingen → Weergave
-- Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → App-icoon
+- Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken" (Instellingen → Lezen)
+- Drie stijlen, te kiezen onder Instellingen → Uiterlijk, elk licht, donker of zoals je toestel staat:
+  - **Classic**: de huisstijl van zeilersforum.nl, met blauwe kopbalken en het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel
+  - **Clean**: rustig en kaal, met losse kaarten, zoals de app tot en met 3.0.16. Alleen hier kun je ook de kleuren van je achtergrond gebruiken (Material You)
+  - **Lime**: onderwerpen als tegels in rijen naast elkaar (rechtop twee, in de breedte drie), tegels met nieuwe berichten in zachtgeel met het aantal groot erop, een zwevend menu onderaan en bovenaan het zeillogo. Recent begint met een begroeting en een geel blok met nieuwe reacties in de onderwerpen waaraan je hebt meegedaan
+- Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → Uiterlijk → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
 - Reageren en citeren, met bijlagen: foto's (verkleind tot max. 1024 px, net als op het forum zelf) en bestanden van de typen die het forum toestaat (pdf, gpx, docx, xlsx, zip en meer; max. 6 per bericht); een foto zet je met "Invoegen" op de plek van de cursor in je tekst
-- Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Berichtveld
+- Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
 - Updates: controleert (desgewenst eens per uur) de releases op GitHub, laat met een oranje stipje op het tandwiel zien dat er een nieuwe versie is, downloadt de nieuwe APK, controleert controlesom en sleutel en installeert hem met een snelheidsprofiel erbij (zie [Snelheid](#snelheid))
@@ -31,7 +35,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 ## Installeren
 De app staat niet in de Play Store. Je installeert hem één keer zelf; daarna werkt hij zichzelf bij.
 
-Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De app heeft de blauwe kleuren van het forum en wordt donker als je toestel op donker staat.
+Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De app heeft standaard de blauwe kleuren van het forum en wordt donker als je toestel op donker staat; onder Instellingen kies je een andere stijl of altijd licht of donker.
 
 ### De eerste keer
 1. Open op je Android-toestel in Chrome de [nieuwste release](https://github.com/kwillems/Zeilersforum/releases/latest) en tik op het bestand `zeilersforum-x.y.z.apk`. Het komt in **Downloads**.
@@ -45,13 +49,13 @@ Je kunt daarna `zeilersforum-x.y.z.apk` uit Downloads verwijderen, en Chrome de 
 Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naast de nieuwe staan en kun je zelf verwijderen.
 
 ### Daarna: bijwerken vanuit de app
-1. Hooguit eens per uur kijkt de app bij het openen of er een nieuwe versie is (uit te zetten bij **Instellingen → Updates**; daar kun je ook zelf controleren). Is die er, dan staat bovenaan **Nieuwe versie x.y.z** en krijgt het tandwiel een oranje stipje. Tik op de melding.
+1. Hooguit eens per uur kijkt de app bij het openen of er een nieuwe versie is (uit te zetten bij **Instellingen → Account en app**; daar kun je ook zelf controleren). Is die er, dan staat bovenaan **Nieuwe versie x.y.z** en krijgt het tandwiel een oranje stipje. Tik op de melding.
 2. Tik op **Downloaden**. De app downloadt de nieuwe versie en controleert de controlesom en of hij met dezelfde sleutel is ondertekend.
 3. *Alleen de eerste keer:* tik op **Toestemming geven**, zet **Toestaan van deze bron** aan voor Zeilersforum en ga terug.
 4. Tik op **Installeren** en bevestig bij Android met **Updaten**. De app sluit en wordt bijgewerkt; open hem daarna weer. Instellingen en inlog blijven bewaard. (Tot en met versie 3.0.13 kreeg je na het bijwerken de knop **Openen**.)
 
 ## Bijwerken
-Nieuwe versies installeer je via **Instellingen → Updates** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
+Nieuwe versies installeer je via **Instellingen → Account en app** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
 
 **Let op bij de overstap naar het instelbare app-icoon** (na versie 3.0.5): de app krijgt standaard het icoon "Ballon". Op sommige toestellen haalt Android bij deze update de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest.
 
@@ -64,7 +68,7 @@ Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo we
 - **Vooruit ophalen.** Recent wordt al opgehaald terwijl de app opstart; een onderwerp of privébericht zodra je erop tikt, een categorie al zodra je hem aanraakt (niet eerder: het forum markeert wat je ophaalt als gelezen). De laatst bekeken pagina's worden bewaard en meteen getoond terwijl de nieuwe versie binnenkomt.
 
 ## Bouwen
-- Kotlin, Jetpack Compose en Material 3 (huisstijl van het forum of Material You, donkere modus, edge-to-edge); de kleuren staan in `ui/Theme.kt`
+- Kotlin, Jetpack Compose en Material 3 (drie stijlen: Classic, Clean en Lime, plus Material You bij Clean; donkere modus, edge-to-edge); de kleuren staan in `ui/Theme.kt`, de stijlen in `AppStyle` in `data/Models.kt`
 - compileSdk/targetSdk 37 (Android 17), minSdk 26 (Android 8)
 - Pakketnaam `nl.kwillems.zeilersforum`
 
