@@ -228,6 +228,12 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
             )
             CheckRow("Bij nieuw → oud", s.resumeNewestFirst) { scope.launch { app.settings.setResumeNewestFirst(it) } }
+            if (s.resumeNewestFirst) Text(
+                "Nieuwe berichten sinds je vorige bezoek staan dan boven je leesplek.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
+            )
 
             Label("Foto's in berichten", top = 12.dp)
             Segments(
