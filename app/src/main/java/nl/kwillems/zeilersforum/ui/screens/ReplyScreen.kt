@@ -405,6 +405,10 @@ fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: 
         state.error?.let { snackbar.showSnackbar(it); vm.clearError() }
     }
 
+    val sendChecked = nl.kwillems.zeilersforum.ui.components.rememberSendWithEmojiCheck(
+        texts = { listOf(state.text to true, state.subject to false) },
+        send = { vm.send(ctx) },
+    )
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -422,7 +426,7 @@ fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: 
                         CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     } else {
                         IconButton(
-                            onClick = { vm.send(ctx) },
+                            onClick = sendChecked,
                             enabled = vm.canSend(state),
                         ) { Icon(Icons.AutoMirrored.Filled.Send, "Versturen") }
                     }

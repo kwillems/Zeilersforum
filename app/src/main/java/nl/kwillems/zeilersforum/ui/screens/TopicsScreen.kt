@@ -181,7 +181,10 @@ fun Throwable.friendly(): String = when (this) {
     is java.net.UnknownHostException -> "Geen internetverbinding"
     is java.net.SocketTimeoutException -> "Zeilersforum.nl reageert niet"
     is NotLoggedInException -> "Je moet ingelogd zijn"
-    else -> message ?: "Er ging iets mis"
+    else -> message?.let {
+        // Ruwe databasefout van het forum (een teken dat het niet kan opslaan, meestal een emoji).
+        if ("collation" in it.lowercase()) "Het forum kan een teken in je tekst niet opslaan (waarschijnlijk een emoji)" else it
+    } ?: "Er ging iets mis"
 }
 
 /** De lijst zelf, met verversen door omlaag te trekken en automatisch verder laden. */

@@ -505,7 +505,8 @@ class ForumRepository(
     }
 
     /** Verstuurt een privébericht. [toName] alleen bij een nieuw bericht (bij beantwoorden staat de ontvanger in het formulier). */
-    suspend fun pmSend(form: PostForm, text: String, toName: String?, copyToMe: Boolean) {
+    suspend fun pmSend(form: PostForm, message: String, toName: String?, copyToMe: Boolean) {
+        val text = ForumText.forForum(message).text
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             form.fields.forEach { (k, v) -> if (k != "to_name" || toName == null) addFormDataPart(k, v) }
             if (toName != null) addFormDataPart("to_name", toName.trim())
@@ -646,10 +647,10 @@ class ForumRepository(
         /** Bericht om naartoe te springen (bij bewerken); anders je nieuwe bericht. */
         focusPost: String? = null,
     ): String {
-        val text = withAttachmentNumbers(message.trimEnd(), images)
+        val text = ForumText.forForum(withAttachmentNumbers(message.trimEnd(), images)).text
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             form.fields.forEach { (k, v) -> if (k != "subject" && k != "message") addFormDataPart(k, v) }
-            addFormDataPart("subject", subject)
+            addFormDataPart("subject", ForumText.forForum(subject, smileys = false).text.trim())
             addFormDataPart("message", text)
             images.forEachIndexed { i, img ->
                 addFormDataPart("kattachment${i + 1}", img.fileName, img.bytes.toRequestBody(img.mimeType.toMediaType()))

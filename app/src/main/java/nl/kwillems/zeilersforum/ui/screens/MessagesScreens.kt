@@ -311,6 +311,10 @@ class PmViewModel(private val app: ZfApp, private val id: String, val box: PmBox
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages: (List<String>, Int) -> Unit) {
+    val stateForSend by vm.state.collectAsStateWithLifecycle()
+    val sendReply = nl.kwillems.zeilersforum.ui.components.rememberSendWithEmojiCheck(
+        texts = { listOf(stateForSend.reply to true) }, send = vm::send,
+    )
     val state by vm.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -379,7 +383,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Button(onClick = vm::send, enabled = !state.sending && state.reply.isNotBlank()) {
+                            Button(onClick = sendReply, enabled = !state.sending && state.reply.isNotBlank()) {
                                 if (state.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 else Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -455,6 +459,10 @@ class PmComposeViewModel(private val app: ZfApp, to: String?) : ViewModel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Unit, onLogin: () -> Unit) {
+    val stateForSend by vm.state.collectAsStateWithLifecycle()
+    val sendNew = nl.kwillems.zeilersforum.ui.components.rememberSendWithEmojiCheck(
+        texts = { listOf(stateForSend.text to true) }, send = vm::send,
+    )
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.sent) { if (state.sent) onSent() }
@@ -472,7 +480,7 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                 actions = {
                     if (state.sending) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     else IconButton(
-                        onClick = vm::send,
+                        onClick = sendNew,
                         enabled = state.form != null && state.to.isNotBlank() && state.text.isNotBlank(),
                     ) { Icon(Icons.AutoMirrored.Filled.Send, "Versturen") }
                 },
