@@ -1,6 +1,15 @@
 package nl.kwillems.zeilersforum.ui.screens
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
@@ -11,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -212,8 +224,12 @@ fun TopicListContent(
         }
     }
     LaunchedEffect(nearEnd, state.topics.size, state.refreshing, state.loading) { if (nearEnd) vm.loadMore() }
+    // Lime: onderwerpen als tegels, in rijen naast elkaar.
+    val tiles = nl.kwillems.zeilersforum.ui.zf.lime
 
-    Box(modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+        // Tegels: zoveel kolommen als er van minstens 220 dp breed passen (rechtop op de tablet 2, in de breedte 3).
+        val columns = if (tiles) ((maxWidth - 24.dp + 8.dp) / 228.dp).toInt().coerceAtLeast(1) else 1
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
             when {
                 state.needsLogin -> loginPrompt()
@@ -224,7 +240,8 @@ fun TopicListContent(
                 else -> LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
-                    // Onderwerpen als een doorlopende lijst met lijntjes ertussen, zoals op de site.
+                    // Classic: een doorlopende lijst met lijntjes ertussen, zoals op de site. Clean: losse kaarten.
+                    verticalArrangement = if (nl.kwillems.zeilersforum.ui.zf.classic) Arrangement.Top else Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     header()
@@ -232,7 +249,21 @@ fun TopicListContent(
                         items(state.subcategories, key = { "c" + it.url }) { c -> CategoryCard(c, onClick = { onOpenCategory(c) }) }
                         if (state.topics.isNotEmpty()) item { SectionLabel("Onderwerpen") }
                     }
-                    items(topics, key = { it.id }) { topic ->
+                    if (tiles) {
+                        // Even hoge tegels per rij, zodat je van links naar rechts en dan omlaag leest: van nieuw naar oud.
+                        items(topics.chunked(columns), key = { row -> "r" + row.first().id }) { row ->
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).animateItem(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { topic ->
+                                    TopicTile(
+                                        topic, onClick = { onOpenTopic(topic) },
+                                        onHide = if (hideEnabled) { { hide(topic) } } else null,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    } else items(topics, key = { it.id }) { topic ->
                         TopicCard(
                             topic, onClick = { onOpenTopic(topic) },
                             onHide = if (hideEnabled) { { hide(topic) } } else null,
@@ -258,11 +289,100 @@ fun TopicListContent(
 }
 
 /**
+ * Lime: een onderwerp als tegel. Met nieuwe berichten zachtlimoen met een groot "+N", anders wit met een
+ * dun randje. In een rij worden alle tegels even hoog ([modifier] met fillMaxHeight).
+ */
+@Composable
+private fun TopicTile(topic: TopicSummary, onClick: () -> Unit, onHide: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val fresh = topic.newCount > 0
+    val dark = cs.surface.luminance() < 0.5f
+    val bg = if (fresh) (if (dark) Color(0xFF262C12) else Color(0xFFEEF5C6)) else cs.surfaceContainerLowest
+    val fg = if (fresh) (if (dark) Color(0xFFE6F7A0) else Color(0xFF2C3410)) else cs.onSurface
+    val sub = if (fresh) fg.copy(alpha = 0.75f) else cs.onSurfaceVariant
+    androidx.compose.material3.Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = bg, contentColor = fg),
+        border = if (fresh) null else androidx.compose.foundation.BorderStroke(0.5.dp, cs.outlineVariant),
+    ) {
+        Column(Modifier.fillMaxSize().heightIn(min = 112.dp).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (topic.sticky) Icon(Icons.Filled.PushPin, "Vastgezet", tint = sub, modifier = Modifier.padding(end = 4.dp).size(12.dp))
+                Text(
+                    topic.category, style = MaterialTheme.typography.labelSmall, color = sub,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    shortAgo(topic.lastPostAgo.ifBlank { topic.lastPostAt }), style = MaterialTheme.typography.labelSmall, color = sub,
+                    modifier = Modifier.padding(start = 6.dp, end = 6.dp),
+                )
+            }
+            if (fresh) Text(
+                "+${topic.newCount}",
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 28.sp, lineHeight = 30.sp,
+                    fontWeight = FontWeight.Medium, letterSpacing = (-1.5).sp,
+                ),
+                color = fg,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                topic.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.2).sp,
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp, end = 6.dp),
+            )
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ChatBubbleOutline, "Reacties", tint = sub, modifier = Modifier.size(12.dp))
+                Text(
+                    topic.repliesText.ifBlank { topic.replies.toString() }, style = MaterialTheme.typography.labelSmall, color = sub,
+                    modifier = Modifier.padding(start = 3.dp, end = 10.dp),
+                )
+                if (topic.hasAttachment) Icon(Icons.Filled.Attachment, "Bijlage", tint = sub, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.weight(1f))
+                if (onHide != null) IconButton(onClick = onHide, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Outlined.VisibilityOff, "Thread verbergen", tint = sub, modifier = Modifier.size(16.dp))
+                } else Spacer(Modifier.height(28.dp))
+            }
+        }
+    }
+}
+
+/**
  * Kopje in een grijze balk, zoals de tabbladen van de site ("Recente discussies"). [first]: bovenaan de lijst,
  * dan zonder extra ruimte erboven (de lijst heeft zelf al een klein beetje).
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) {
+    // Lime: vet kopje in de tekstkleur.
+    if (nl.kwillems.zeilersforum.ui.zf.lime) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier.padding(start = 6.dp, top = if (first) 0.dp else 12.dp, bottom = 2.dp),
+        )
+        return
+    }
+    // Clean: gewone blauwe tekst, zoals tot en met 3.0.16.
+    if (!nl.kwillems.zeilersforum.ui.zf.classic) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = modifier.padding(start = 4.dp, top = if (first) 0.dp else 8.dp, bottom = 4.dp),
+        )
+        return
+    }
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
@@ -283,6 +403,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = f
 @Composable
 fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Modifier, onHide: (() -> Unit)? = null) {
     val zf = nl.kwillems.zeilersforum.ui.zf
+    if (zf.lime) return LimeTopicCard(topic, onClick, modifier, onHide)
+    if (!zf.classic) return CleanTopicCard(topic, onClick, modifier, onHide)
     Column(
         modifier
             .fillMaxWidth()
@@ -367,6 +489,173 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
             }
         }
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/**
+ * Stijl "Lime": kaart met grote ronde hoeken; bovenaan de categorie met rechts de
+ * tijd, dan de titel groot, onderaan wie het laatst schreef met rechts reacties, bekeken en "+N" in limoengeel.
+ */
+@Composable
+private fun LimeTopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier, onHide: (() -> Unit)?) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = cs.surfaceContainerLowest),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, cs.outlineVariant),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    topic.category,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (topic.sticky) Icon(Icons.Filled.PushPin, "Vastgezet", tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp).size(13.dp))
+                if (topic.hasAttachment) Icon(Icons.Filled.Attachment, "Bijlage", tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp).size(14.dp))
+              }
+                Text(shortAgo(topic.lastPostAgo.ifBlank { topic.lastPostAt }), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+            }
+            Text(
+                topic.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.2).sp),
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    topic.lastPostBy,
+                    style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Outlined.ChatBubbleOutline, "Reacties", tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                Text(
+                    topic.repliesText.ifBlank { topic.replies.toString() },
+                    style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 3.dp, end = 10.dp),
+                )
+                val views = topic.viewsText.ifBlank { if (topic.views > 0) topic.views.toString() else "" }
+                if (views.isNotEmpty()) {
+                    Icon(Icons.Outlined.BarChart, "Bekeken", tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                    Text(views, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 3.dp, end = 8.dp))
+                }
+                if (topic.newCount > 0) Text(
+                    "+${topic.newCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = nl.kwillems.zeilersforum.ui.OnVolt,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(nl.kwillems.zeilersforum.ui.Volt)
+                        .padding(horizontal = 9.dp, vertical = 2.dp),
+                )
+                if (onHide != null) IconButton(onClick = onHide, modifier = Modifier.padding(start = 2.dp).size(28.dp)) {
+                    Icon(Icons.Outlined.VisibilityOff, "Thread verbergen", tint = cs.outline, modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Korte tijd voor rechtsboven: "23 minuten geleden" → "23 min", "1 uur 29 minuten geleden" → "1 u". */
+private fun shortAgo(ago: String): String {
+    val m = Regex("""^(\d+)\s+(\w+)""").find(ago.trim()) ?: return ago
+    val (n, unit) = m.destructured
+    val u = when {
+        unit.startsWith("minu") -> "min"
+        unit.startsWith("uur") || unit.startsWith("uren") -> "u"
+        unit.startsWith("dag") -> "d"
+        unit.startsWith("wee") -> "w"
+        unit.startsWith("maand") -> "mnd"
+        unit.startsWith("jaar") -> "j"
+        unit.startsWith("sec") -> "s"
+        else -> return ago
+    }
+    return "$n $u"
+}
+
+/**
+ * Stijl "Clean" (zoals tot en met 3.0.16): een losse kaart met bovenaan de categorie in blauw, rechts
+ * "N nieuw", paperclip en het aantal reacties; daaronder de titel en het laatste bericht.
+ */
+@Composable
+private fun CleanTopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier, onHide: (() -> Unit)?) {
+    ElevatedCard(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    topic.category,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (topic.newCount > 0) {
+                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                        Text("${topic.newCount} nieuw")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (topic.hasAttachment) {
+                    Icon(Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(12.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(topic.repliesText.ifBlank { topic.replies.toString() })
+                }
+                if (onHide != null) {
+                    // Klein houden: de kaart zelf blijft het tikdoel om het onderwerp te openen.
+                    IconButton(onClick = onHide, modifier = Modifier.padding(start = 4.dp).size(28.dp)) {
+                        Icon(
+                            Icons.Outlined.VisibilityOff, "Thread verbergen",
+                            tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                topic.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            // Laatste bericht, met rechts klein het aantal keer bekeken.
+            val views = topic.viewsText.ifBlank { if (topic.views > 0) topic.views.toString() else "" }
+            Row(Modifier.padding(top = 6.dp)) {
+                Text(
+                    buildString {
+                        append("Laatste bericht")
+                        if (topic.lastPostBy.isNotBlank()) append(" door ").append(topic.lastPostBy)
+                        append(" · ").append(topic.lastPostAgo.ifBlank { topic.lastPostAt })
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (views.isNotEmpty()) Text(
+                    "$views bekeken",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
     }
 }
 

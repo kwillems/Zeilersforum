@@ -16,7 +16,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import nl.kwillems.zeilersforum.data.AppStyle
 import nl.kwillems.zeilersforum.data.ThemeMode
+
+/** Limoengeel accent van "Lime" (tegels, nieuw-labels, gekozen tabblad); in licht en donker gelijk. */
+val Volt = Color(0xFFD4F53C)
+val OnVolt = Color(0xFF111111)
 
 /*
  * Huisstijl van zeilersforum.nl: blauw #5388B4 in de kopbalken en titels (met wit erop), grijs #737373
@@ -69,6 +74,82 @@ private val Dark = darkColorScheme(
     outlineVariant = Color(0xFF2B3035),
 )
 
+/*
+ * Stijl "Clean": zoals de app tot en met 3.0.16 was. Rustig en kaal, met alleen een blauw accent dat is
+ * afgeleid van het logo, in kleine dingen (categorie, knoppen, badges).
+ */
+private val CleanLight = lightColorScheme(
+    primary = Color(0xFF2F5F98),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD5E3FF),
+    onPrimaryContainer = Color(0xFF001B3C),
+    secondary = Color(0xFF00658E),
+    secondaryContainer = Color(0xFFC6E7FF),
+    tertiary = Color(0xFF6B5778),
+    surface = Color(0xFFF9F9FF),
+    surfaceContainer = Color(0xFFEDEDF4),
+)
+
+private val CleanDark = darkColorScheme(
+    primary = Color(0xFFA7C8FF),
+    onPrimary = Color(0xFF003061),
+    primaryContainer = Color(0xFF13467F),
+    onPrimaryContainer = Color(0xFFD5E3FF),
+    secondary = Color(0xFF82CFFF),
+    secondaryContainer = Color(0xFF004C6C),
+    tertiary = Color(0xFFD7BEE4),
+    surface = Color(0xFF111318),
+    surfaceContainer = Color(0xFF1D2024),
+)
+
+/*
+ * Stijl "Lime": warm gebroken wit of diep zwart, inktzwart voor knoppen en limoengeel (Volt) als
+ * enige felle accent.
+ */
+private val LimeLight = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color.White,
+    primaryContainer = Volt,
+    onPrimaryContainer = OnVolt,
+    secondary = Color(0xFF3A3A3A),
+    secondaryContainer = Color(0xFFE3E1DA),
+    onSecondaryContainer = Color(0xFF111111),
+    tertiary = Color(0xFF6B6B6B),
+    background = Color(0xFFEFEEEA),
+    surface = Color(0xFFEFEEEA),
+    onSurface = Color(0xFF111111),
+    onSurfaceVariant = Color(0xFF6B6B6B),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF6F5F2),
+    surfaceContainerHigh = Color(0xFFE3E1DA),
+    surfaceContainerHighest = Color(0xFFDAD8D0),
+    outline = Color(0xFF8E8E8E),
+    outlineVariant = Color(0xFFE4E2DC),
+)
+
+private val LimeDark = darkColorScheme(
+    primary = Volt,
+    onPrimary = OnVolt,
+    primaryContainer = Volt,
+    onPrimaryContainer = OnVolt,
+    secondary = Color(0xFFBDBDBD),
+    secondaryContainer = Color(0xFF1F1F1F),
+    onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = Color(0xFF8A8A8A),
+    background = Color(0xFF0A0A0A),
+    surface = Color(0xFF0A0A0A),
+    onSurface = Color(0xFFF2F2F2),
+    onSurfaceVariant = Color(0xFF8A8A8A),
+    surfaceContainerLowest = Color(0xFF161616),
+    surfaceContainerLow = Color(0xFF161616),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF1F1F1F),
+    surfaceContainerHighest = Color(0xFF2A2A2A),
+    outline = Color(0xFF6E6E6E),
+    outlineVariant = Color(0xFF242424),
+)
+
 /** Kleuren van de forumhuisstijl die niet in het Material-kleurenschema passen. */
 @Immutable
 data class ZfColors(
@@ -84,6 +165,22 @@ data class ZfColors(
     val sticky: Color,
     /** Het grote aantal reacties links in de lijst. */
     val count: Color,
+    /** Gekozen stijl; bepaalt ook de opbouw van lijsten en kopbalken. */
+    val style: AppStyle = AppStyle.CLASSIC,
+) {
+    /** Huisstijl van de site: blauwe kopbalk, grijze kopjes, doorlopende lijst. */
+    val classic: Boolean get() = style == AppStyle.CLASSIC
+    val lime: Boolean get() = style == AppStyle.LIME
+}
+
+/** Kleuren voor "Clean" en "Lime": alles uit het Material-schema, kopbalk in de achtergrondkleur. */
+private fun plainZf(scheme: androidx.compose.material3.ColorScheme, style: AppStyle) = ZfColors(
+    bar = scheme.surface, onBar = scheme.onSurface,
+    tab = Color.Transparent, onTab = scheme.primary,
+    title = scheme.onSurface,
+    sticky = scheme.surfaceContainerLow,
+    count = scheme.onSurfaceVariant,
+    style = style,
 )
 
 private val LightZf = ZfColors(
@@ -110,7 +207,7 @@ val zf: ZfColors @Composable get() = LocalZfColors.current
 /** Blauwe kopbalk met witte titel en knoppen, zoals de kop van de website. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun zfTopBarColors(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
+fun zfTopBarColors(): TopAppBarColors = if (!zf.classic) TopAppBarDefaults.topAppBarColors() else TopAppBarDefaults.topAppBarColors(
     containerColor = zf.bar,
     scrolledContainerColor = zf.bar,
     titleContentColor = zf.onBar,
@@ -119,7 +216,7 @@ fun zfTopBarColors(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
 )
 
 @Composable
-fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, content: @Composable () -> Unit) {
+fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, style: AppStyle = AppStyle.CLASSIC, content: @Composable () -> Unit) {
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -129,10 +226,19 @@ fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, content: @Composable ()
     val scheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        style == AppStyle.CLEAN -> if (dark) CleanDark else CleanLight
+        style == AppStyle.LIME -> if (dark) LimeDark else LimeLight
         dark -> Dark
         else -> Light
     }
-    CompositionLocalProvider(LocalZfColors provides if (dark) DarkZf else LightZf) {
+    val classic = style == AppStyle.CLASSIC
+    // Pictogrammen in de statusbalk: wit boven de blauwe kopbalk, anders passend bij licht of donker.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !classic && !dark
+    }
+    CompositionLocalProvider(LocalZfColors provides if (!classic) plainZf(scheme, style) else if (dark) DarkZf else LightZf) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

@@ -229,11 +229,15 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
             Section("Weergave")
+            nl.kwillems.zeilersforum.data.AppStyle.entries.forEach { st ->
+                Choice("Stijl: ${st.label}", st.description, s.style == st) { scope.launch { app.settings.setStyle(st) } }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Choice("Systeem volgen", null, s.themeMode == ThemeMode.SYSTEM) { scope.launch { app.settings.setThemeMode(ThemeMode.SYSTEM) } }
             Choice("Licht", null, s.themeMode == ThemeMode.LIGHT) { scope.launch { app.settings.setThemeMode(ThemeMode.LIGHT) } }
             Choice("Donker", null, s.themeMode == ThemeMode.DARK) { scope.launch { app.settings.setThemeMode(ThemeMode.DARK) } }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Toggle("Kleuren van je achtergrond", "Material You. Uit: de blauwe kleuren van het forum", s.dynamicColor) { scope.launch { app.settings.setDynamicColor(it) } }
+                Toggle("Kleuren van je achtergrond", "Material You. Uit: de kleuren van de gekozen stijl", s.dynamicColor) { scope.launch { app.settings.setDynamicColor(it) } }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 

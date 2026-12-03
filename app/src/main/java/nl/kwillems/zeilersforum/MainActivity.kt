@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
-            ZfTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+            ZfTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor, style = settings.style) {
                 ZfNavHost(
                     app = app,
                     deepLink = deepLink.value,

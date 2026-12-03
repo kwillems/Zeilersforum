@@ -205,5 +205,12 @@ enum class SearchPeriod(val label: String, val sel: String) {
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Stijl van de app: Classic (huisstijl van zeilersforum.nl), Clean (rustig, zoals tot en met 3.0.16) of Lime (tegels). */
+enum class AppStyle(val label: String, val description: String) {
+    CLASSIC("Classic", "Blauwe kopbalken, grijze kopjes en het aantal reacties vooraan, zoals zeilersforum.nl"),
+    CLEAN("Clean", "Rustig en kaal: losse kaarten, geen gekleurde balken"),
+    LIME("Lime", "Onderwerpen als tegels, zwevend menu en limoengeel"),
+}
+
 class NotLoggedInException : Exception("Niet ingelogd")
 class ForumException(message: String) : Exception(message)

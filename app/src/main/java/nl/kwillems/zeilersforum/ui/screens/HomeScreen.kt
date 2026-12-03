@@ -1,12 +1,22 @@
 package nl.kwillems.zeilersforum.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -130,8 +140,14 @@ fun HomeScreen(
     }
     val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
+    val lime = nl.kwillems.zeilersforum.ui.zf.lime
     // ViewModels worden pas aangemaakt (en laden pas) als het tabblad voor het eerst wordt geopend.
     NavigationSuiteScaffold(
+        // Lime: geen gewone menubalk, maar een zwevende pil onderaan (zie FloatingNav).
+        layoutType = if (lime) androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.None
+        else androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(
+            androidx.compose.material3.adaptive.currentWindowAdaptiveInfo(),
+        ),
         navigationSuiteItems = {
             Tab.entries.forEachIndexed { i, t ->
                 item(
@@ -175,8 +191,15 @@ fun HomeScreen(
                 }
             }
         }
+        Box(Modifier.fillMaxSize()) {
         when (Tab.entries[tab]) {
-            Tab.RECENT -> TabScaffold("ZeilersForum.nl", actions, logo = true) { mod ->
+            Tab.RECENT -> TabScaffold(
+                when {
+                    nl.kwillems.zeilersforum.ui.zf.classic -> "ZeilersForum.nl"
+                    else -> "Zeilersforum"
+                },
+                actions, logo = nl.kwillems.zeilersforum.ui.zf.classic,
+            ) { mod ->
                 // Pas laden als de instellingen bekend zijn, zodat de lijst meteen met de goede periode komt.
                 val period = app.settings.settings.collectAsStateWithLifecycle(initialValue = null).value?.recentPeriod
                 if (period == null) {
@@ -185,9 +208,24 @@ fun HomeScreen(
                     val url = app.forum.recentUrl(period.sel)
                     val recentVm = viewModel(key = "recent") { TopicListViewModel(app, url) }
                     LaunchedEffect(url) { recentVm.switchTo(url) }
+                    val recentState by recentVm.state.collectAsStateWithLifecycle()
+                    // Lime: het gele blok toont nieuwe reacties in de onderwerpen waaraan je hebt meegedaan.
+                    val mineTopics: List<TopicSummary>? = if (lime && loggedIn) {
+                        val mineVm = viewModel(key = "mine-posted") { TopicListViewModel(app, ForumRepository.MY_POSTED_URL, needsLogin = true) }
+                        val mineState by mineVm.state.collectAsStateWithLifecycle()
+                        // Bij verversen van Recent (omlaag trekken) ook deze lijst verversen.
+                        LaunchedEffect(recentState.refreshing) { if (recentState.refreshing) mineVm.refresh() }
+                        if (mineState.topics.isEmpty() && (mineState.loading || mineState.refreshing)) null else mineState.topics
+                    } else null
                     TopicListContent(recentVm, onOpenTopic = openTopic, modifier = mod, header = {
                         item(key = "update") { nl.kwillems.zeilersforum.ui.components.UpdateBanner(app, onOpen = onSettings) }
-                        item {
+                        if (lime) item(key = "hello") {
+                            LimeHeader(
+                                topics = recentState.topics, period = period, pmUnread = pmUnread ?: 0, loggedIn = loggedIn, mine = mineTopics,
+                                onContinue = openTopic, onMessages = { tab = Tab.MESSAGES.ordinal }, onMine = { tab = Tab.MINE.ordinal },
+                                onPeriod = { p -> scope.launch { app.settings.setRecentPeriod(p) } },
+                            )
+                        } else item {
                             SectionLabel(
                                 if (period == RecentPeriod.SINCE_LAST_VISIT) "Recente discussies"
                                 else "Recente discussies · ${period.label.lowercase()}",
@@ -222,6 +260,205 @@ fun HomeScreen(
                 MyTopicsContent(app, loggedIn, openTopic, onLogin, mod)
             }
         }
+        if (lime) FloatingNav(
+            selected = tab, pmUnread = pmUnread ?: 0, onSelect = { tab = it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        }
+    }
+}
+
+/**
+ * Bovenaan Recent in "Lime": begroeting met het aantal nieuwe berichten, tegels (verder lezen,
+ * privéberichten, mijn onderwerpen) en de periodekeuze.
+ */
+@Composable
+private fun LimeHeader(
+    topics: List<TopicSummary>,
+    period: RecentPeriod,
+    pmUnread: Int,
+    loggedIn: Boolean,
+    /** Onderwerpen waaraan je hebt meegedaan; null zolang ze nog laden. */
+    mine: List<TopicSummary>?,
+    onContinue: (TopicSummary) -> Unit,
+    onMessages: () -> Unit,
+    onMine: () -> Unit,
+    onPeriod: (RecentPeriod) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val hello = when (hour) { in 6..11 -> "Goedemorgen"; in 12..17 -> "Goedemiddag"; in 18..23 -> "Goedenavond"; else -> "Goedenacht" }
+    val withNew = topics.filter { it.newCount > 0 }
+    val newTotal = withNew.sumOf { it.newCount }
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 4.dp)) {
+        Text(hello, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        // Op één regel, zodat de onderwerpen hoger op het scherm beginnen.
+        val big = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+        Text(
+            if (newTotal > 0) androidx.compose.ui.text.buildAnnotatedString {
+                append("$newTotal nieuw")
+                withStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurfaceVariant)) {
+                    append(" in ${withNew.size} " + (if (withNew.size == 1) "onderwerp" else "onderwerpen"))
+                }
+            } else androidx.compose.ui.text.AnnotatedString("Alles gelezen"),
+            style = big, color = cs.onSurface, modifier = Modifier.padding(top = 2.dp),
+        )
+
+        // Tegels: groot geel blok met nieuwe reacties in jouw onderwerpen (niet ingelogd: de drukste categorie),
+        // rechts twee kleine.
+        val mineNew = mine.orEmpty().filter { it.newCount > 0 }
+        val busiest = if (loggedIn) null else topics.groupBy { it.category }.filterKeys { it.isNotBlank() }.maxByOrNull { it.value.size }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(132.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1.3f).fillMaxSize()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .background(nl.kwillems.zeilersforum.ui.Volt)
+                    .then(if (loggedIn && mineNew.isEmpty()) Modifier.clickable(onClick = onMine) else Modifier),
+            ) {
+            // De zeilen groot en vaag rechts in de tegel, als watermerk.
+            Icon(
+                androidx.compose.ui.res.painterResource(nl.kwillems.zeilersforum.R.drawable.ic_splash_sails), null,
+                tint = nl.kwillems.zeilersforum.ui.OnVolt.copy(alpha = 0.12f),
+                // Het plaatje heeft veel lege rand: een vierkant zo hoog als de tegel, flink vergroot; de tegel snijdt het af.
+                modifier = Modifier.align(Alignment.CenterEnd).size(132.dp)
+                    .graphicsLayer { scaleX = 2.6f; scaleY = 2.6f; translationX = 22.dp.toPx(); translationY = 6.dp.toPx() },
+            )
+            val on = nl.kwillems.zeilersforum.ui.OnVolt
+            val small = MaterialTheme.typography.labelMedium
+            val ellipsis = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            when {
+                loggedIn && mineNew.isNotEmpty() -> Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 6.dp)) {
+                    Text("Nieuw in jouw onderwerpen", style = small, color = on, modifier = Modifier.padding(bottom = 4.dp))
+                    mineNew.take(3).forEach { t ->
+                        Row(
+                            Modifier.fillMaxWidth().weight(1f, fill = false).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .clickable { onContinue(t) }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "+${t.newCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = on,
+                                modifier = Modifier.widthIn(min = 34.dp),
+                            )
+                            Text(
+                                t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = on,
+                                maxLines = 1, overflow = ellipsis,
+                            )
+                        }
+                    }
+                }
+                else -> Column(Modifier.fillMaxSize().padding(14.dp)) {
+                    Text(if (loggedIn) "Jouw onderwerpen" else "Drukst · ${period.label.lowercase()}", style = small, color = on)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        when {
+                            !loggedIn -> busiest?.key ?: "Nog niets"
+                            mine == null -> "Even kijken…"
+                            else -> "Geen nieuwe reacties"
+                        },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = on,
+                        maxLines = 2, overflow = ellipsis,
+                    )
+                    val sub = when {
+                        !loggedIn -> busiest?.let { "${it.value.size} " + (if (it.value.size == 1) "onderwerp" else "onderwerpen") + " met nieuwe berichten" }
+                        mine == null -> null
+                        else -> "Tik voor Mijn onderwerpen"
+                    }
+                    if (sub != null) Text(sub, style = small, color = on, maxLines = 1, overflow = ellipsis)
+                }
+            }
+            }
+            Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LimeTile(
+                    if (loggedIn) pmUnread.toString() else "–",
+                    if (pmUnread == 1) "privébericht" else "privéberichten",
+                    container = cs.primary, content = cs.onPrimary, onClick = onMessages, modifier = Modifier.weight(1f),
+                )
+                LimeTile(
+                    "Mijn", "onderwerpen", container = cs.surfaceContainerHigh, content = cs.onSurface,
+                    onClick = onMine, modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // "Recent" met rechts de periode als keuzemenu.
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, modifier = Modifier.weight(1f))
+            var open by remember { mutableStateOf(false) }
+            Box {
+                Row(
+                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).clickable { open = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(period.label, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    RecentPeriod.entries.forEach { p ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(p.label) },
+                            onClick = { open = false; onPeriod(p) },
+                            trailingIcon = if (p == period) { { Icon(Icons.Filled.Check, null) } } else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimeTile(
+    value: String, label: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+            .background(container)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = content)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.75f))
+    }
+}
+
+/** Zwevende menubalk van "Lime": donkere pil met pictogrammen; het gekozen tabblad limoengeel met naam. */
+@Composable
+private fun FloatingNav(selected: Int, pmUnread: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = if (dark) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else androidx.compose.ui.graphics.Color(0xFF111111),
+        shadowElevation = 6.dp,
+        modifier = modifier.navigationBarsPadding().padding(bottom = 12.dp),
+    ) {
+        Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tab.entries.forEachIndexed { i, t ->
+                val sel = i == selected
+                Row(
+                    Modifier
+                        .height(44.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(if (sel) nl.kwillems.zeilersforum.ui.Volt else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(i) }
+                        .padding(horizontal = if (sel) 14.dp else 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val tint = if (sel) nl.kwillems.zeilersforum.ui.OnVolt else androidx.compose.ui.graphics.Color(0xFF9A9A9A)
+                    val unread = if (t == Tab.MESSAGES) pmUnread else 0
+                    BadgedBox(badge = { if (unread > 0) Badge { Text(unread.toString()) } }) {
+                        Icon(if (sel) t.selectedIcon else t.icon, t.label, tint = tint, modifier = Modifier.size(22.dp))
+                    }
+                    if (sel) Text(
+                        t.label, color = tint, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -235,22 +472,41 @@ private fun TabScaffold(
     logo: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
+    // Lime: op elk tabblad een smalle balk met de zeilen in een rondje en "zeilersforum"; welk tabblad
+    // open is, staat al in het zwevende menu.
+    val superLogo = nl.kwillems.zeilersforum.ui.zf.lime
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val floatingNav = superLogo
     Scaffold(
-        floatingActionButton = fab,
+        // Bij het zwevende menu (Lime) de knop erboven zetten.
+        floatingActionButton = { Box(Modifier.padding(bottom = if (floatingNav) 68.dp else 0.dp)) { fab() } },
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 colors = nl.kwillems.zeilersforum.ui.zfTopBarColors(),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (logo) Icon(
+                        if (superLogo) {
+                            // Limoengele zeilen op een zwart rondje (in het donker andersom), zoals het zwevende menu.
+                            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                            Box(
+                                Modifier.padding(end = 10.dp).size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(if (dark) nl.kwillems.zeilersforum.ui.Volt else nl.kwillems.zeilersforum.ui.OnVolt),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    androidx.compose.ui.res.painterResource(nl.kwillems.zeilersforum.R.drawable.ic_splash_sails), null,
+                                    tint = if (dark) nl.kwillems.zeilersforum.ui.OnVolt else nl.kwillems.zeilersforum.ui.Volt,
+                                    modifier = Modifier.size(34.dp).graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
+                                )
+                            }
+                        } else if (logo) Icon(
                             androidx.compose.ui.res.painterResource(nl.kwillems.zeilersforum.R.drawable.ic_splash_sails), null,
                             // Het zeilenplaatje heeft veel lege rand; groot tekenen en die rand wegsnijden.
                             modifier = Modifier.padding(end = 6.dp).size(36.dp).clip(androidx.compose.ui.graphics.RectangleShape)
                                 .graphicsLayer { scaleX = 1.9f; scaleY = 1.9f },
                         )
-                        Text(title, fontWeight = FontWeight.SemiBold)
+                        Text(if (superLogo) "zeilersforum" else title, fontWeight = FontWeight.SemiBold)
                     }
                 },
                 actions = { actions() },
