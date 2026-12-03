@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -56,6 +55,16 @@ import nl.kwillems.zeilersforum.data.RecentPeriod
 import nl.kwillems.zeilersforum.data.Settings
 import nl.kwillems.zeilersforum.data.ThemeMode
 import nl.kwillems.zeilersforum.ui.AppIcon
+import nl.kwillems.zeilersforum.data.AppStyle
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.ui.graphics.luminance
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +78,38 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
     var appIcon by remember { mutableStateOf(AppIcon.current(ctx)) }
     val hidden by app.hiddenTopics.items.collectAsStateWithLifecycle()
     var showHidden by remember { mutableStateOf(false) }
+    var chooseIcon by remember { mutableStateOf(false) }
+
+    if (chooseIcon) AlertDialog(
+        onDismissRequest = { chooseIcon = false },
+        title = { Text("App-icoon") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Je startscherm toont het nieuwe icoon na een paar seconden. Verdwijnt het daar, zet de app dan " +
+                        "opnieuw op je startscherm vanuit de app-lijst.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppIcon.entries.forEach { icon ->
+                        IconChoice(icon, selected = icon == appIcon) {
+                            if (icon != appIcon) {
+                                AppIcon.set(ctx, icon)
+                                appIcon = icon
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { chooseIcon = false }) { Text("Klaar") } },
+    )
 
     if (showHidden) AlertDialog(
         onDismissRequest = { showHidden = false },
@@ -120,127 +161,136 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            Section("Recente discussies")
+            // ---------- Uiterlijk ----------
+            Group("Uiterlijk", Icons.Outlined.Palette) {
+            Label("Stijl")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppStyle.entries.forEach { st ->
+                    StyleCard(st, selected = s.style == st, modifier = Modifier.weight(1f)) { scope.launch { app.settings.setStyle(st) } }
+                }
+            }
+            Hint(s.style.description)
+
+            Label("Licht of donker")
+            Segments(
+                listOf("Systeem", "Licht", "Donker"),
+                selected = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK).indexOf(s.themeMode),
+            ) { i -> scope.launch { app.settings.setThemeMode(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)[i]) } }
+            Hint("Geldt voor elke stijl")
+
+            if (s.style == AppStyle.CLEAN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Toggle("Kleuren van je achtergrond", "Material You: de kleuren van je achtergrond in plaats van blauw", s.dynamicColor) {
+                    scope.launch { app.settings.setDynamicColor(it) }
+                }
+            }
             ListItem(
-                headlineContent = { Text("Periode") },
+                headlineContent = { Text("App-icoon") },
+                supportingContent = { Text(appIcon.label) },
+                leadingContent = { AppIconImage(appIcon, 36.dp) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { chooseIcon = true }),
+            )
+            }
+
+            // ---------- Lezen ----------
+            Group("Lezen", Icons.AutoMirrored.Outlined.MenuBook) {
+            ListItem(
+                headlineContent = { Text("Recente discussies") },
                 supportingContent = {
                     Text(
                         when (s.recentPeriod) {
                             RecentPeriod.SINCE_LAST_VISIT -> "Sinds je laatste bezoek (standaard op de site)"
                             RecentPeriod.ALL -> "Alle discussies, ook heel oude"
-                            else -> "Discussies van de afgelopen ${s.recentPeriod.label.lowercase()}"
+                            else -> "Van de afgelopen ${s.recentPeriod.label.lowercase()}"
                         },
                     )
                 },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
                 modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { choosePeriod = true }),
             )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            Section("Threads verbergen")
-            Toggle(
-                "Threads kunnen verbergen",
-                "Met het doorgestreepte oog bij een thread haal je die weg uit Recent, Forum en Mijn. Uit: alles wordt weer getoond, maar de app onthoudt wat je verborg.",
-                s.hideTopics,
-            ) { scope.launch { app.settings.setHideTopics(it) } }
-            if (hidden.isNotEmpty()) ListItem(
-                headlineContent = { Text("Verborgen threads (${hidden.size})") },
-                supportingContent = { Text("Tik om ze te bekijken of weer te tonen") },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { showHidden = true }),
+            Label("Berichten sorteren")
+            Segments(
+                listOf("Oud → nieuw", "Nieuw → oud"),
+                selected = if (s.postOrder == PostOrder.NEWEST_FIRST) 1 else 0,
+            ) { i -> scope.launch { app.settings.setPostOrder(if (i == 1) PostOrder.NEWEST_FIRST else PostOrder.OLDEST_FIRST) } }
+            Hint(
+                if (s.postOrder == PostOrder.NEWEST_FIRST) "Het nieuwste bericht van een onderwerp staat bovenaan"
+                else "Het eerste bericht van een onderwerp staat bovenaan, het nieuwste onderaan",
             )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Section("Berichten sorteren")
-            Choice("Oud → nieuw", "Begin bij het eerste bericht van een onderwerp", s.postOrder == PostOrder.OLDEST_FIRST) {
-                scope.launch { app.settings.setPostOrder(PostOrder.OLDEST_FIRST) }
-            }
-            Choice("Nieuw → oud", "Begin bij het nieuwste bericht", s.postOrder == PostOrder.NEWEST_FIRST) {
-                scope.launch { app.settings.setPostOrder(PostOrder.NEWEST_FIRST) }
-            }
-            Text(
-                "Verder waar je was gebleven",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            )
-            Text(
-                "Een onderwerp opent weer bij het bericht waar je was. Zonder vinkje begin je bij het oudste of bij het nieuwste bericht.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Label("Verder waar je was gebleven", top = 16.dp)
+            Hint("Een onderwerp opent bij je laatste plek in plaats van bij het begin.", bottom = 0.dp)
             CheckRow("Bij oud → nieuw", s.resumeOldestFirst) { scope.launch { app.settings.setResumeOldestFirst(it) } }
             if (s.resumeOldestFirst) Text(
-                "Zijn er bij oud → nieuw sinds je vorige bezoek nieuwe berichten, dan opent het onderwerp bij wat het eerst komt: " +
-                    "waar je was gebleven, of het eerste nieuwe bericht. Verliet je het onderwerp halverwege, dan begin je dus waar " +
-                    "je was en kom je vanzelf bij de nieuwe berichten (met het label Nieuw). Had je alles gelezen, dan begin je bij " +
-                    "het eerste nieuwe bericht. Staat het uit, dan opent het onderwerp altijd bij het eerste nieuwe bericht.",
+                "Met nieuwe berichten sinds je vorige bezoek opent het bij wat het eerst komt: je laatste plek of het eerste nieuwe bericht.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
             )
             CheckRow("Bij nieuw → oud", s.resumeNewestFirst) { scope.launch { app.settings.setResumeNewestFirst(it) } }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            Section("Berichtveld")
-            Choice("Opmaakbalk onderaan", "Direct boven het toetsenbord, bij je duim", !s.editorToolbarTop) {
-                scope.launch { app.settings.setEditorToolbarTop(false) }
-            }
-            Choice("Opmaakbalk bovenaan", "Bovenaan het scherm, boven het berichtveld", s.editorToolbarTop) {
-                scope.launch { app.settings.setEditorToolbarTop(true) }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Section("Foto's in berichten")
-            Choice("Altijd laden", "Foto's verschijnen meteen in het bericht", s.imageMode == ImageMode.ALWAYS) {
-                scope.launch { app.settings.setImageMode(ImageMode.ALWAYS) }
-            }
-            Choice("Alleen via wifi", "Op mobiele data verschijnt een knop \"Foto bekijken\"", s.imageMode == ImageMode.WIFI_ONLY) {
-                scope.launch { app.settings.setImageMode(ImageMode.WIFI_ONLY) }
-            }
-            Choice("Knop \"Foto bekijken\"", "Foto's pas laden als je erop tikt; bespaart data", s.imageMode == ImageMode.ON_TAP) {
-                scope.launch { app.settings.setImageMode(ImageMode.ON_TAP) }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Section("App-icoon")
-            Text(
-                "Tik op een icoon om het te kiezen. Je startscherm toont het na een paar seconden; " +
-                    "verdwijnt het daar, zet de app dan opnieuw op je startscherm vanuit de app-lijst.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            Label("Foto's in berichten", top = 12.dp)
+            Segments(
+                listOf("Altijd", "Alleen wifi", "Na tikken"),
+                selected = listOf(ImageMode.ALWAYS, ImageMode.WIFI_ONLY, ImageMode.ON_TAP).indexOf(s.imageMode),
+            ) { i -> scope.launch { app.settings.setImageMode(listOf(ImageMode.ALWAYS, ImageMode.WIFI_ONLY, ImageMode.ON_TAP)[i]) } }
+            Hint(
+                when (s.imageMode) {
+                    ImageMode.ALWAYS -> "Foto's verschijnen meteen in het bericht"
+                    ImageMode.WIFI_ONLY -> "Op mobiele data verschijnt een knop \"Foto bekijken\""
+                    ImageMode.ON_TAP -> "Foto's pas laden als je erop tikt; bespaart data"
+                },
             )
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+
+            // Threads verbergen: een eigen vak, zodat duidelijk is wat het doet.
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                AppIcon.entries.forEach { icon ->
-                    IconChoice(icon, selected = icon == appIcon) {
-                        if (icon != appIcon) {
-                            AppIcon.set(ctx, icon)
-                            appIcon = icon
-                        }
-                    }
+                Column {
+                    ListItem(
+                        headlineContent = { Text("Threads verbergen") },
+                        supportingContent = {
+                            Text("Zet een doorgestreept oogje bij elk onderwerp. Tik erop en de thread verdwijnt uit Recent, Forum en Mijn onderwerpen.")
+                        },
+                        leadingContent = { Icon(Icons.Outlined.VisibilityOff, null) },
+                        trailingContent = { Switch(checked = s.hideTopics, onCheckedChange = null) },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.selectable(selected = s.hideTopics, role = Role.Switch, onClick = {
+                            scope.launch { app.settings.setHideTopics(!s.hideTopics) }
+                        }),
+                    )
+                    if (hidden.isNotEmpty()) ListItem(
+                        headlineContent = { Text("Verborgen threads (${hidden.size})") },
+                        supportingContent = { Text("Bekijken of weer tonen") },
+                        leadingContent = { Spacer(Modifier.width(24.dp)) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { showHidden = true }),
+                    )
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Section("Weergave")
-            nl.kwillems.zeilersforum.data.AppStyle.entries.forEach { st ->
-                Choice("Stijl: ${st.label}", st.description, s.style == st) { scope.launch { app.settings.setStyle(st) } }
             }
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            Choice("Systeem volgen", null, s.themeMode == ThemeMode.SYSTEM) { scope.launch { app.settings.setThemeMode(ThemeMode.SYSTEM) } }
-            Choice("Licht", null, s.themeMode == ThemeMode.LIGHT) { scope.launch { app.settings.setThemeMode(ThemeMode.LIGHT) } }
-            Choice("Donker", null, s.themeMode == ThemeMode.DARK) { scope.launch { app.settings.setThemeMode(ThemeMode.DARK) } }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Toggle("Kleuren van je achtergrond", "Material You. Uit: de kleuren van de gekozen stijl", s.dynamicColor) { scope.launch { app.settings.setDynamicColor(it) } }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
+            // ---------- Schrijven ----------
+            Group("Schrijven", Icons.Outlined.Edit) {
+            Label("Opmaakbalk")
+            Segments(listOf("Onderaan", "Bovenaan"), selected = if (s.editorToolbarTop) 1 else 0) { i ->
+                scope.launch { app.settings.setEditorToolbarTop(i == 1) }
+            }
+            Hint(if (s.editorToolbarTop) "Bovenaan het scherm, boven het berichtveld" else "Direct boven het toetsenbord, bij je duim")
+            }
+
+            // ---------- Account en app ----------
+            Group("Account en app", Icons.Outlined.Person) {
+            ListItem(
+                headlineContent = { Text(user ?: "Niet ingelogd") },
+                supportingContent = { Text(if (user != null) "Tik om uit te loggen of van account te wisselen" else "Tik om in te loggen") },
+                leadingContent = { Icon(Icons.Filled.AccountCircle, null) },
+                modifier = Modifier.selectable(selected = false, onClick = onLogin, role = Role.Button),
+            )
+            nl.kwillems.zeilersforum.ui.components.UpdateSection(app)
             if (BuildConfig.DEBUG) {
                 ListItem(
                     headlineContent = { Text("Test: privéberichtpagina's bewaren") },
@@ -265,29 +315,148 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                     }),
                 )
             }
-            Section("Account")
-            ListItem(
-                headlineContent = { Text(user ?: "Niet ingelogd") },
-                supportingContent = { Text(if (user != null) "Tik om uit te loggen of van account te wisselen" else "Tik om in te loggen") },
-                leadingContent = { Icon(Icons.Filled.AccountCircle, null) },
-                modifier = Modifier.selectable(selected = false, onClick = onLogin, role = Role.Button),
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("Updates")
-            nl.kwillems.zeilersforum.ui.components.UpdateSection(app)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
+/**
+ * Een groep instellingen: kop met pictogram, daaronder alles in een eigen kaart, zodat de groepen duidelijk van
+ * elkaar te onderscheiden zijn.
+ */
 @Composable
-private fun Section(title: String) {
+private fun Group(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).background(cs.primaryContainer),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { Icon(icon, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(18.dp)) }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 12.dp),
+        )
+    }
+    val card = cs.surfaceContainerLow
+    androidx.compose.material3.Surface(
+        color = card,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    ) {
+        // Regels in de kaart krijgen de kleur van de kaart in plaats van de achtergrond van het scherm.
+        MaterialTheme(colorScheme = cs.copy(surface = card)) {
+            Column(Modifier.padding(vertical = 8.dp)) { content() }
+        }
+    }
+}
+
+/** Naam van een instelling boven een rij knoppen of kaartjes. */
+@Composable
+private fun Label(text: String, top: androidx.compose.ui.unit.Dp = 8.dp) {
     Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = top, bottom = 8.dp),
     )
+}
+
+/** Korte uitleg onder een keuze. */
+@Composable
+private fun Hint(text: String, bottom: androidx.compose.ui.unit.Dp = 8.dp) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottom),
+    )
+}
+
+/** Eén keuze uit een paar, als schakelbalk. */
+@Composable
+private fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        labels.forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = i == selected,
+                onClick = { onSelect(i) },
+                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, labels.size),
+            ) { Text(label, maxLines = 1) }
+        }
+    }
+}
+
+/**
+ * Kaartje met een klein voorbeeld van een stijl, in licht of donker zoals nu gekozen. De kleuren zijn vast, zodat
+ * je ziet hoe de stijl eruitziet, welke stijl er nu ook aan staat.
+ */
+@Composable
+private fun StyleCard(style: AppStyle, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val small = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
+    fun c(v: Long) = androidx.compose.ui.graphics.Color(v)
+    Column(
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(shape)
+            .border(if (selected) 2.dp else 0.5.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(6.dp),
+    ) {
+        val bg = when (style) {
+            AppStyle.CLASSIC -> if (dark) c(0xFF16191C) else c(0xFFFFFFFF)
+            AppStyle.CLEAN -> if (dark) c(0xFF111318) else c(0xFFF4F3F8)
+            AppStyle.LIME -> if (dark) c(0xFF0A0A0A) else c(0xFFEFEEEA)
+        }
+        val card = when (style) {
+            AppStyle.CLASSIC -> if (dark) c(0xFF1D2125) else c(0xFFF2F2F2)
+            AppStyle.CLEAN -> if (dark) c(0xFF1D2024) else c(0xFFFFFFFF)
+            AppStyle.LIME -> if (dark) c(0xFF161616) else c(0xFFFFFFFF)
+        }
+        Column(
+            Modifier.fillMaxWidth().height(84.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp)).background(bg)
+                .then(if (style == AppStyle.CLASSIC && !dark) Modifier.border(0.5.dp, c(0xFFDDDDDD), androidx.compose.foundation.shape.RoundedCornerShape(9.dp)) else Modifier),
+        ) {
+            when (style) {
+                AppStyle.CLASSIC -> {
+                    Box(Modifier.fillMaxWidth().height(18.dp).background(if (dark) c(0xFF3F6E96) else c(0xFF1F4E79)))
+                    Box(Modifier.padding(start = 5.dp, end = 5.dp, top = 5.dp).fillMaxWidth().height(9.dp).background(if (dark) c(0xFF555B60) else c(0xFFDDDDDD)))
+                    repeat(3) { Box(Modifier.padding(start = 5.dp, end = 5.dp, top = 5.dp).fillMaxWidth().height(7.dp).background(card)) }
+                }
+                AppStyle.CLEAN -> Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) { i ->
+                        Box(Modifier.fillMaxWidth().height(20.dp).clip(small).background(card)) {
+                            Box(Modifier.padding(start = 5.dp, top = 5.dp).width(if (i == 1) 26.dp else 34.dp).height(4.dp).background(if (dark) c(0xFFA7C8FF) else c(0xFF2F5F98)))
+                        }
+                    }
+                }
+                AppStyle.LIME -> Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.weight(1.3f).height(20.dp).clip(small).background(nl.kwillems.zeilersforum.ui.Volt))
+                        Box(Modifier.weight(1f).height(20.dp).clip(small).background(if (dark) c(0xFF2A2A2A) else c(0xFF111111)))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.weight(1f).height(20.dp).clip(small).background(if (dark) c(0xFF262C12) else c(0xFFEEF5C6)))
+                        Box(Modifier.weight(1f).height(20.dp).clip(small).background(card))
+                    }
+                    Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).width(40.dp).height(9.dp).clip(small).background(if (dark) c(0xFF2A2A2A) else c(0xFF111111)))
+                }
+            }
+        }
+        Text(
+            style.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else null,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
 }
 
 @Composable

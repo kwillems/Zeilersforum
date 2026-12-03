@@ -224,7 +224,8 @@ fun ZfTheme(themeMode: ThemeMode, dynamicColor: Boolean, style: AppStyle = AppSt
     }
     val ctx = LocalContext.current
     val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        // Kleuren van je achtergrond (Material You) alleen bij Clean; Classic en Lime houden hun eigen kleuren.
+        dynamicColor && style == AppStyle.CLEAN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         style == AppStyle.CLEAN -> if (dark) CleanDark else CleanLight
         style == AppStyle.LIME -> if (dark) LimeDark else LimeLight
