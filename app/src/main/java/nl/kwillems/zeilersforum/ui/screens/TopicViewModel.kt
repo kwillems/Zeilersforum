@@ -2,7 +2,9 @@ package nl.kwillems.zeilersforum.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -266,7 +268,7 @@ class TopicViewModel(
         if (s.loading || s.loadingMore || s.refreshing || next in s.loadedPages) return
         job = viewModelScope.launch {
             _state.update { it.copy(loadingMore = true) }
-            runCatching { app.forum.topicPage(pageUrl(next)) }
+            runCatching { fetchPage(next) }
                 .onSuccess { page ->
                     apply(page)
                     remember(page)
@@ -292,6 +294,49 @@ class TopicViewModel(
 
     private fun remember(page: TopicPage) = page.posts.forEach { postPage[it.id] = page.page }
 
+    /**
+     * Pagina's die alvast worden opgehaald terwijl je naar de rand van de lijst scrolt (nog niet getoond), op URL.
+     * Het scherm houdt ze zelf vast tot [loadMore] of [loadPrevious] ze oppakt, zonder houdbaarheid: zo wordt
+     * een pagina nooit twee keer opgevraagd, ook niet als je eerst een tijd leest voordat je verder scrolt.
+     */
+    private val pending = mutableMapOf<String, Deferred<TopicPage?>>()
+
+    private fun prefetch(page: Int) {
+        val url = pageUrl(page)
+        if (url in pending) return
+        pending[url] = viewModelScope.async {
+            try {
+                app.forum.topicPage(url)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    /** De alvast opgehaalde pagina, of anders nu ophalen. Mislukte het vooraf ophalen, dan gewoon opnieuw. */
+    private suspend fun fetchPage(page: Int): TopicPage {
+        val url = pageUrl(page)
+        return pending.remove(url)?.await() ?: app.forum.topicPage(url)
+    }
+
+    /** Je scrolt naar het einde van de lijst: de volgende pagina alvast ophalen. */
+    fun prefetchMore() {
+        val s = _state.value
+        val next = s.nextPage ?: return
+        if (s.loading || s.scrollTo != null || next in s.loadedPages) return
+        prefetch(next)
+    }
+
+    /** Je scrolt naar het begin van de lijst: de pagina erboven alvast ophalen. */
+    fun prefetchPrevious() {
+        val s = _state.value
+        val prev = s.pageAbove ?: return
+        if (s.loading || s.scrollTo != null || prev in s.loadedPages) return
+        prefetch(prev)
+    }
+
     /** Laadt de pagina die boven de lijst hoort (eerdere bij oud → nieuw, nieuwere bij nieuw → oud). */
     fun loadPrevious() {
         val s = _state.value
@@ -299,7 +344,7 @@ class TopicViewModel(
         if (s.loading || s.loadingPrevious || s.refreshing) return
         viewModelScope.launch {
             _state.update { it.copy(loadingPrevious = true) }
-            runCatching { app.forum.topicPage(pageUrl(prev)) }
+            runCatching { fetchPage(prev) }
                 .onSuccess { page ->
                     apply(page)
                     remember(page)

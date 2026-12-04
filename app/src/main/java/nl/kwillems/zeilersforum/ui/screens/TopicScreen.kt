@@ -262,6 +262,27 @@ fun TopicScreen(
         }
     }
     LaunchedEffect(nearEnd, state.posts.size, state.refreshing, state.loading) { if (nearEnd) vm.loadMore() }
+    // Het forum doet een paar seconden over een pagina: bij vlot scrollen ben je die 10 berichten voorbij
+    // voordat hij binnen is. Daarom de pagina alvast ophalen (nog niet tonen) zodra je binnen 25 berichten van
+    // de rand bent, maar alleen als je die kant op scrolt: bij het openen of als je stil leest gaat er geen
+    // extra verzoek naar het forum. Het toevoegen bij 10 berichten pakt die pagina op, zonder tweede verzoek.
+    LaunchedEffect(listState) {
+        var before = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        snapshotFlow {
+            Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
+        }.collect { (index, offset, scrolling) ->
+            val up = index < before.first || (index == before.first && offset < before.second)
+            val down = index > before.first || (index == before.first && offset > before.second)
+            before = index to offset
+            if (!scrolling) return@collect
+            if (up && index < 25) vm.prefetchPrevious()
+            if (down) {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                if (last >= info.totalItemsCount - 25) vm.prefetchMore()
+            }
+        }
+    }
     // Omhoog net zo: vlak voor het eerste geladen bericht de pagina daarvoor erbij. De lijst houdt het bericht
     // waar je bent vast (op sleutel), dus de nieuwe berichten komen erboven zonder dat je verspringt.
     // Net zo ruim van tevoren als omlaag (10 berichten), zodat je bij vlot scrollen niet hoeft te wachten.
