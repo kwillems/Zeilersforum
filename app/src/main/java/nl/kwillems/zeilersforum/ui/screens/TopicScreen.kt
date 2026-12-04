@@ -96,6 +96,7 @@ import nl.kwillems.zeilersforum.ui.components.ReadersCard
 import nl.kwillems.zeilersforum.ui.components.ShowPhotoButton
 import nl.kwillems.zeilersforum.ui.components.autoLoadImages
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -265,8 +266,14 @@ fun TopicScreen(
     // waar je bent vast (op sleutel), dus de nieuwe berichten komen erboven zonder dat je verspringt.
     // Net zo ruim van tevoren als omlaag (10 berichten), zodat je bij vlot scrollen niet hoeft te wachten.
     val nearTop by remember { derivedStateOf { listState.firstVisibleItemIndex < 10 } }
-    LaunchedEffect(nearTop, state.hasEarlier, state.posts.size, state.loading, state.scrollTo) {
-        if (nearTop && state.hasEarlier && !state.loading && state.scrollTo == null && state.posts.isNotEmpty()) vm.loadPrevious()
+    // Ook opnieuw proberen als het verversen klaar is: werd het eerder overgeslagen terwijl je al bovenaan stond,
+    // dan zou je anders vastzitten bovenaan de geladen pagina (je moest dan eerst weer omlaag scrollen).
+    val canLoadPrevious = nearTop && state.hasEarlier && !state.loading && !state.refreshing && state.scrollTo == null && state.posts.isNotEmpty()
+    LaunchedEffect(canLoadPrevious, state.posts.size) { if (canLoadPrevious) vm.loadPrevious() }
+    // En bij elke veegbeweging bovenaan, voor het geval het ophalen eerder mislukte (geen verbinding).
+    val loadPreviousNow by rememberUpdatedState(canLoadPrevious)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling -> if (scrolling && loadPreviousNow) vm.loadPrevious() }
     }
 
     val scrolledDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
