@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alleen in de GitHub-versie: de eigen updater. De Play-versie wordt door de Play Store bijgewerkt. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Nodig om een update (APK van de eigen GitHub-releases) te laten installeren -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Resultaat van het installeren van een update (installatiesessie) -->
+        <receiver
+            android:name=".data.UpdateInstallReceiver"
+            android:exported="false" />
+        <!-- Deelt de gedownloade update met de installatie van Android -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+    </application>
+</manifest>

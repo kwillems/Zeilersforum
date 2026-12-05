@@ -8,16 +8,16 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 ADB=~/Library/Android/sdk/platform-tools/adb
 
 if [[ "$1" == "--test" ]]; then
-  ./gradlew -q assembleDebug
-  $ADB install -r app/build/outputs/apk/debug/app-debug.apk
+  ./gradlew -q assembleGithubDebug
+  $ADB install -r app/build/outputs/apk/github/debug/app-github-debug.apk
   exit
 fi
 
-./gradlew -q assembleRelease
+./gradlew -q assembleGithubRelease
 # Het profiel (.dm) moet precies zo heten als de APK, anders slaat Android het over.
 tmp=$(mktemp -d)
-cp app/build/outputs/apk/release/app-release.apk "$tmp/base.apk"
-cp app/build/outputs/apk/release/baselineProfiles/0/app-release.dm "$tmp/base.dm"
+cp app/build/outputs/apk/github/release/app-github-release.apk "$tmp/base.apk"
+cp app/build/outputs/apk/github/release/baselineProfiles/0/app-github-release.dm "$tmp/base.dm"
 $ADB install-multiple -r "$tmp/base.apk" "$tmp/base.dm"
 rm -rf "$tmp"
 $ADB shell dumpsys package nl.kwillems.zeilersforum | grep -m1 "arm64: \[status"

@@ -55,6 +55,15 @@ import java.util.Date
 /** De sectie "Updates" in de instellingen. */
 @Composable
 fun UpdateSection(app: ZfApp) {
+    if (!nl.kwillems.zeilersforum.BuildConfig.UPDATES) {
+        // Play-versie: de Play Store werkt de app bij.
+        ListItem(
+            headlineContent = { Text("Versie ${app.updates.currentVersion}") },
+            supportingContent = { Text("Updates komen via de Google Play Store") },
+            leadingContent = { Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+        )
+        return
+    }
     val state by app.updates.state.collectAsStateWithLifecycle()
     val s by app.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
     val scope = rememberCoroutineScope()

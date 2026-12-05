@@ -42,6 +42,31 @@ android {
                 keyPassword = signingProps.getProperty("keyPassword")
             }
         }
+        // Uploadsleutel voor de Play Store. Het wachtwoord staat nergens op schijf: scripts/maak-play.sh vraagt het
+        // en geeft het door in ZF_UPLOAD_PASSWORD. Google ondertekent de app daarna opnieuw met de eigen sleutel.
+        create("upload") {
+            storeFile = rootProject.file("signing/zeilersforum-upload.jks")
+            keyAlias = "upload"
+            storePassword = System.getenv("ZF_UPLOAD_PASSWORD")
+            keyPassword = System.getenv("ZF_UPLOAD_PASSWORD")
+        }
+    }
+
+    // github: de APK's op GitHub, met de eigen updater. play: de Google Play Store, zonder updater (Google werkt bij)
+    // en zonder toestemming om apps te installeren. Zelfde pakketnaam en versienummer.
+    flavorDimensions += "winkel"
+    productFlavors {
+        create("github") {
+            dimension = "winkel"
+            isDefault = true
+            buildConfigField("boolean", "UPDATES", "true")
+            if (signingProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+        }
+        create("play") {
+            dimension = "winkel"
+            buildConfigField("boolean", "UPDATES", "false")
+            if (System.getenv("ZF_UPLOAD_PASSWORD") != null) signingConfig = signingConfigs.getByName("upload")
+        }
     }
 
     buildTypes {
@@ -49,7 +74,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (signingProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -79,16 +79,22 @@ Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo we
 
 Vereist: JDK 21 en de Android SDK (platform `android-37.2`).
 
+Er zijn twee varianten met dezelfde pakketnaam: **github** (de APK's op GitHub, met de eigen updater) en **play** (de Google Play Store, zonder updater en zonder toestemming om apps te installeren; de Play Store werkt hem bij). De updater staat in `app/src/github/`, een lege vervanger in `app/src/play/`.
+
 ```bash
-./gradlew assembleDebug      # testversie (nl.kwillems.zeilersforum.debug, naast de echte app)
-./gradlew assembleRelease    # release-versie in app/build/outputs/apk/release/
-./gradlew assembleRelease -PtestVersion=3.0.1   # om het updatemechanisme te testen
-./gradlew assembleRelease -PupdateFeed=http://127.0.0.1:8765/latest.json   # updates van een eigen testadres halen
+./gradlew assembleGithubDebug      # testversie (nl.kwillems.zeilersforum.debug, naast de echte app)
+./gradlew assembleGithubRelease    # GitHub-versie in app/build/outputs/apk/github/release/
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # tests van beide varianten
+./gradlew assembleGithubRelease -PtestVersion=3.0.1   # om het updatemechanisme te testen
+./gradlew assembleGithubRelease -PupdateFeed=http://127.0.0.1:8765/latest.json   # updates van een eigen testadres halen
+scripts/maak-play.sh               # Play-versie als .aab in releases/, ondertekend met de uploadsleutel
 ```
 
 De huidige code als echte app (vooraf vertaald, met snelheidsprofiel) op een aangesloten toestel zetten, met behoud van instellingen en inlog: `scripts/op-tablet.sh`. Met `--test` komt de testversie ernaast.
 
-Bij een release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/release/baselineProfiles/` (`0/app-release.dm` → `zeilersforum-x.y.z_api31.dm`, `1/app-release.dm` → `zeilersforum-x.y.z_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
+Bij een GitHub-release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/github/release/baselineProfiles/` (`0/app-github-release.dm` → `zeilersforum-x.y.z_api31.dm`, `1/app-github-release.dm` → `zeilersforum-x.y.z_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
+
+Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsleutel (`signing/zeilersforum-upload.jks`; het wachtwoord staat niet op schijf) en controleert de ondertekening. Google ondertekent de app daarna met dezelfde sleutel als de GitHub-versies, zodat de Play-versie een gewone update is. Het snelheidsprofiel zit in de bundel; de Play Store levert het zelf mee.
 
 ## Code
 | Bestand | Inhoud |
