@@ -60,6 +60,8 @@ Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naa
 ## Bijwerken
 Nieuwe versies installeer je via **Instellingen → Account en app** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
 
+Staat in de notities van de nieuwste release `[playstore]`, dan biedt de app (vanaf 3.0.20) geen download aan maar verwijst hij naar de Google Play Store: **De app staat nu in de Play Store**, met de knop **Openen in de Play Store**. Het is dezelfde app (zelfde pakketnaam en sleutel), dus je kiest daar **Bijwerken** en houdt je instellingen en inlog.
+
 **Let op bij een ander standaardicoon:** het standaardicoon is "Klassiek" (witte zeilen op blauw, net als in de Play Store); tot en met versie 3.0.19 was dat "Ballon". Heb je nooit zelf een icoon gekozen, dan krijg je na de update Klassiek. Op sommige toestellen haalt Android daarbij de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest. Koos je zelf een icoon, ook Ballon, dan houd je dat.
 
 ## Snelheid

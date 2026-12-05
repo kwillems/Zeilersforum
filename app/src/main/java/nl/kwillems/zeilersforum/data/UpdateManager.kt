@@ -45,6 +45,11 @@ data class AppRelease(
     val sha256: String?,
     /** Snelheidsprofiel voor deze Android-versie (zie [ProfileAsset]), of null als de release er geen heeft. */
     val profile: ProfileAsset? = null,
+    /**
+     * De app is verhuisd naar de Google Play Store (markering [UpdateManager.PLAY_STORE_MARKER] in de notities):
+     * niet downloaden, maar doorverwijzen naar de Play Store. Zo'n release hoeft geen APK te hebben.
+     */
+    val playStore: Boolean = false,
 )
 
 /**
@@ -143,7 +148,7 @@ class UpdateManager(
         val result = runCatching { latestRelease() }
         settings.setLastUpdateCheck(System.currentTimeMillis())
         // Onthouden, zodat het stipje op het tandwiel ook na herstarten blijft tot je hebt bijgewerkt.
-        result.getOrNull()?.let { settings.setLatestKnownVersion(it.version) }
+        result.getOrNull()?.let { settings.setLatestKnownVersion(it.version, it.playStore) }
         _state.value = result.fold(
             onSuccess = { rel ->
                 when {
@@ -168,6 +173,14 @@ class UpdateManager(
         }
         val r = json.decodeFromString<GhRelease>(body)
         if (r.draft || r.prerelease) return@withContext null
+        if (isPlayStoreRelease(r.body)) return@withContext AppRelease(
+            version = r.tag.removePrefix("v"),
+            title = r.name ?: r.tag,
+            notes = withoutMarker(r.body.orEmpty()),
+            pageUrl = r.htmlUrl,
+            apkUrl = "", apkName = "", apkSize = 0, sha256 = null,
+            playStore = true,
+        )
         val apk = r.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@withContext null
         val profile = pickProfile(r.assets.map { it.name }, Build.VERSION.SDK_INT)?.let { name -> r.assets.first { it.name == name } }
         AppRelease(
@@ -278,6 +291,14 @@ class UpdateManager(
     }
 
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** Opent de app in de Play Store (in de Play Store-app, of anders in de browser). */
+    fun openPlayStore() {
+        val id = context.packageName.removeSuffix(".debug")
+        val market = Intent(Intent.ACTION_VIEW, "market://details?id=$id".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val web = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$id".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(market) }.onFailure { runCatching { context.startActivity(web) } }
+    }
 
     /** Opent de Android-instelling "Apps van deze bron toestaan" voor deze app. */
     fun installPermissionIntent(): Intent =
@@ -391,6 +412,18 @@ class UpdateManager(
 
         /** Hoe vaak de app bij het openen zelf kijkt (GitHub staat zonder account 60 verzoeken per uur per adres toe). */
         const val AUTO_CHECK_INTERVAL = 60L * 60 * 1000
+
+        /**
+         * Staat dit in de notities van de nieuwste release op GitHub, dan is de app verhuisd naar de Play Store
+         * en verwijst de app daarheen in plaats van een download aan te bieden (vanaf versie 3.0.20).
+         */
+        const val PLAY_STORE_MARKER = "[playstore]"
+
+        fun isPlayStoreRelease(notes: String?): Boolean = notes?.contains(PLAY_STORE_MARKER, ignoreCase = true) == true
+
+        /** De notities zonder de markering (en zonder lege regel die daardoor overblijft aan het begin of eind). */
+        fun withoutMarker(notes: String): String =
+            notes.replace(Regex(Regex.escape(PLAY_STORE_MARKER), RegexOption.IGNORE_CASE), "").trim()
 
         /** Vergelijkt versies als 3.0.10 > 3.0.9. */
         fun isNewer(candidate: String, current: String): Boolean {

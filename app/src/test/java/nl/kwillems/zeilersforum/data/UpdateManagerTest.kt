@@ -28,4 +28,12 @@ class UpdateManagerTest {
         // Alleen het nieuwe formaat: niet gebruiken op Android 9-11.
         assertNull(UpdateManager.pickProfile(listOf("x_api31.dm"), 30))
     }
+
+    @Test fun playStoreMarker() {
+        assertTrue(UpdateManager.isPlayStoreRelease("[playstore]\nDe app staat nu in de Play Store."))
+        assertTrue(UpdateManager.isPlayStoreRelease("Verhuisd. [PlayStore]"))
+        assertFalse(UpdateManager.isPlayStoreRelease("Gewone release met verbeteringen"))
+        assertFalse(UpdateManager.isPlayStoreRelease(null))
+        assertEquals("De app staat nu in de Play Store.", UpdateManager.withoutMarker("[playstore]\nDe app staat nu in de Play Store."))
+    }
 }

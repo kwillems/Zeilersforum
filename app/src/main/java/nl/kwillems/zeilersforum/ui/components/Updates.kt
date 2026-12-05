@@ -71,7 +71,8 @@ fun UpdateSection(app: ZfApp) {
         headlineContent = { Text("Huidige versie ${app.updates.currentVersion}") },
         supportingContent = {
             if (pendingVersion != null && state !is UpdateState.Checking && state !is UpdateState.Failed) Text(
-                "Versie $pendingVersion staat klaar",
+                if ((state as? UpdateState.Available)?.release?.playStore ?: s.latestInPlayStore) "Bijwerken via de Play Store"
+                else "Versie $pendingVersion staat klaar",
                 color = UpdateOrange,
             ) else Text(
                 when (val st = state) {
@@ -120,7 +121,7 @@ fun UpdateSection(app: ZfApp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.NewReleases, null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Versie ${release.version} is beschikbaar",
+                    if (release.playStore) "De app staat nu in de Play Store" else "Versie ${release.version} is beschikbaar",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -130,6 +131,15 @@ fun UpdateSection(app: ZfApp) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (release.playStore) {
+                // Verhuisd naar de Play Store: daar bijwerken. Zelfde app (pakketnaam en sleutel), dus instellingen en inlog blijven.
+                Button(onClick = { app.updates.openPlayStore() }) {
+                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Openen in de Play Store")
+                }
+                return@Column
+            }
             TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, release.pageUrl.toUri())) }) {
                 Text("Bekijk op GitHub")
             }
@@ -213,8 +223,12 @@ fun UpdateBanner(app: ZfApp, onOpen: () -> Unit) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.NewReleases, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text("Nieuwe versie $version", style = MaterialTheme.typography.titleSmall)
-                Text("Tik om te bekijken en te installeren", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val playStore = (state as? UpdateState.Available)?.release?.playStore == true
+                Text(if (playStore) "De app staat nu in de Play Store" else "Nieuwe versie $version", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (playStore) "Tik om te zien hoe je bijwerkt" else "Tik om te bekijken en te installeren",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
