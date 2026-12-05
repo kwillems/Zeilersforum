@@ -74,6 +74,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -473,7 +475,13 @@ fun TopicScreen(
                 Modifier.align(Alignment.BottomStart).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (showTop) FilledTonalIconButton(
+                // Elke knop op een vaste plek: verdwijnt de ene, dan schuift de andere niet op. Anders tik je net op
+                // het moment dat een knop verdwijnt op de verkeerde.
+                val topAlpha by androidx.compose.animation.core.animateFloatAsState(if (showTop) 1f else 0f, label = "top")
+                val endAlpha by androidx.compose.animation.core.animateFloatAsState(if (showEnd) 1f else 0f, label = "end")
+                FilledTonalIconButton(
+                    enabled = showTop,
+                    modifier = Modifier.alpha(topAlpha).then(if (showTop) Modifier else Modifier.clearAndSetSemantics {}),
                     onClick = {
                         stayAtEndJob.value?.cancel()
                         if (!state.hasEarlier) scope.launch {
@@ -483,7 +491,9 @@ fun TopicScreen(
                         } else vm.toBeginning()
                     },
                 ) { Icon(Icons.Filled.KeyboardArrowUp, "Naar het begin") }
-                if (showEnd) FilledTonalIconButton(
+                FilledTonalIconButton(
+                    enabled = showEnd,
+                    modifier = Modifier.alpha(endAlpha).then(if (showEnd) Modifier else Modifier.clearAndSetSemantics {}),
                     onClick = {
                         if (state.nextPage == null) scope.launch {
                             // Het einde is al geladen: erheen scrollen (bij een lange weg in één keer).
