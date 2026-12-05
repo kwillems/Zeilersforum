@@ -60,7 +60,7 @@ Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naa
 ## Bijwerken
 Nieuwe versies installeer je via **Instellingen → Account en app** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
 
-**Let op bij de overstap naar het instelbare app-icoon** (na versie 3.0.5): de app krijgt standaard het icoon "Ballon". Op sommige toestellen haalt Android bij deze update de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest.
+**Let op bij een ander standaardicoon:** het standaardicoon is "Klassiek" (witte zeilen op blauw, net als in de Play Store); tot en met versie 3.0.19 was dat "Ballon". Heb je nooit zelf een icoon gekozen, dan krijg je na de update Klassiek. Op sommige toestellen haalt Android daarbij de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest. Koos je zelf een icoon, ook Ballon, dan houd je dat.
 
 ## Snelheid
 Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo weinig mogelijk bij op te tellen.

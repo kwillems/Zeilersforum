@@ -10,10 +10,10 @@ import nl.kwillems.zeilersforum.R
  * precies één staat aan. De icoontjes worden gemaakt met art/iconen/maak_iconen.py.
  */
 enum class AppIcon(val alias: String, val label: String, val icon: Int) {
+    A("IconA", "Klassiek", R.mipmap.ic_app_a),
     E("IconE", "Ballon", R.mipmap.ic_app_e),
     AB("IconAB", "Ballon licht", R.mipmap.ic_app_ab),
     DB("IconDB", "Ballon zee", R.mipmap.ic_app_db),
-    A("IconA", "Klassiek", R.mipmap.ic_app_a),
     B("IconB", "Diepzee", R.mipmap.ic_app_b),
     C("IconC", "Avond", R.mipmap.ic_app_c),
     D("IconD", "Zee", R.mipmap.ic_app_d),
@@ -24,8 +24,11 @@ enum class AppIcon(val alias: String, val label: String, val icon: Int) {
     M("IconM", "Mist", R.mipmap.ic_app_m);
 
     companion object {
-        /** Staat in het manifest aan. */
-        val DEFAULT = E
+        /**
+         * Staat in het manifest aan; zelfde verloop als het icoon in de Play Store. Wie zelf een icoon koos,
+         * houdt dat (Android onthoudt per alias dat hij expliciet aan of uit staat).
+         */
+        val DEFAULT = A
 
         // De klassenaam volgt de code (namespace), niet de pakketnaam (die heeft .debug in de testversie).
         private fun component(ctx: Context, icon: AppIcon) =
