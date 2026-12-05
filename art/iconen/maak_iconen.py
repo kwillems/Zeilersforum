@@ -16,10 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "art" / "iconen"
 RES = ROOT / "app" / "src" / "main" / "res"
 
-# De twee gestileerde zeilen, in een vlak van 108 x 108 (middelpunt ongeveer 68,56).
+# De twee zeilen uit het logo van het forum (art/store/origineel/ZF logo ZF.svg, pad "path4"), omgerekend naar een
+# vlak van 108 x 108: 92 hoog, middelpunt 68,56 (zoals de eerdere, vereenvoudigde zeilen).
 SAILS = [
-    "M75,16.5 C55,30 42,60 40.3,97.5 L70.3,76 Q60,48 75,16.5 Z",
-    "M96.5,10.3 Q70,42 82.5,78 L46,102 Q72,95 94.7,85 Q86,50 96.5,10.3 Z",
+    "M70.13,74.99 C47.71,31.93 77.64,16.09 77.64,16.09 C77.64,16.09 24.34,32.57 42.25,97.93 "
+    "C52.22,83.85 70.41,75.52 70.13,74.99 Z",
+    "M96.11,84.96 C72.02,38.78 97.43,10 97.43,10 C97.43,10 51.82,25.32 82.92,77.94 "
+    "C83.22,78.44 53.5,89.34 46.25,102 C70.13,87.65 96.66,85.42 96.11,84.96 Z",
 ]
 SAIL_CENTER = (68, 56)
 BUBBLE = "M34,28 H74 A9,9 0 0 1 83,37 V66 A9,9 0 0 1 74,75 H50 L37,85 L40,75 H34 A9,9 0 0 1 25,66 V37 A9,9 0 0 1 34,28 Z"
