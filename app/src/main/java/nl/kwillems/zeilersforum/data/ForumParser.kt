@@ -740,8 +740,13 @@ object ForumParser {
     fun topicId(url: String): String =
         Regex("/(\\d+)-[^/?#]*").findAll(url).lastOrNull()?.groupValues?.get(1) ?: url
 
-    /** Haalt ?start= en #anker weg. */
-    fun baseTopicUrl(url: String): String = url.substringBefore('#').substringBefore('?')
+    /**
+     * Haalt ?start=, #anker en een "/unread" aan het eind weg. Een onderwerp met nieuwe berichten linkt in de
+     * lijsten naar ".../onderwerp/unread"; die pagina negeert ?start= en toont altijd de pagina met het eerste
+     * ongelezen bericht. Bleef dat in het basisadres staan, dan kwam bij het laden van de pagina erboven steeds
+     * dezelfde pagina terug en kon je niet verder omhoog scrollen.
+     */
+    fun baseTopicUrl(url: String): String = url.substringBefore('#').substringBefore('?').removeSuffix("/").removeSuffix("/unread")
 
     fun startOf(url: String): Int =
         Regex("[?&]start=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull() ?: 0

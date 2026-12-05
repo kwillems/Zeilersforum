@@ -228,4 +228,13 @@ Regel 2</textarea>
         assertEquals("edit", form.fields["task"])
         assertFalse("subscribeMe" in form.fields)
     }
+
+    @Test
+    fun baseTopicUrlZonderUnread() {
+        val base = "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/solozeilen/610924-golden-globe-race-2026-start-6-september"
+        assertEquals(base, ForumParser.baseTopicUrl("$base/unread"))
+        assertEquals(base, ForumParser.baseTopicUrl("$base/unread#1712097"))
+        assertEquals(base, ForumParser.baseTopicUrl("$base?start=125#1712097"))
+        assertEquals("$base?start=100", ForumParser.pageUrl(ForumParser.baseTopicUrl("$base/unread"), 5, 25))
+    }
 }
