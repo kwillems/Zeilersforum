@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -80,6 +81,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,7 +146,10 @@ fun TopicScreen(
     val me by vm.username.collectAsStateWithLifecycle()
     var reporting by remember { mutableStateOf<Post?>(null) }
     reporting?.let { p ->
-        ReportDialog(p, onDismiss = { reporting = null }) { reason, text -> reporting = null; vm.reportPost(p, reason, text) }
+        ReportDialog(p, link = vm.postLink(p.id), topicTitle = state.title, onDismiss = { reporting = null }) { reason, text ->
+            reporting = null
+            vm.reportPost(p, reason, text)
+        }
     }
 
     LaunchedEffect(refresh) {
@@ -426,7 +431,8 @@ fun TopicScreen(
                             },
                             onEdit = post.editUrl?.let { url -> { onEdit(url, state.title) } },
                             onDelete = post.deleteUrl?.let { { vm.deletePost(post) } },
-                            onReport = post.reportUrl?.let { { reporting = post } },
+                            // Als gast altijd (dan per e-mail); ingelogd alleen als het forum een meldlink geeft.
+                            onReport = if (post.reportUrl != null || !state.loggedIn) { { reporting = post } } else null,
                             ignored = nl.kwillems.zeilersforum.data.IgnoredUsers.key(post.author) in ignoredKeys,
                             ignoredAuthors = ignoredKeys,
                             onIgnore = if (post.author.isBlank() || post.author.equals(me, ignoreCase = true)) null else { on ->
@@ -757,34 +763,72 @@ private fun PostCard(
     }
 }
 
-/** Venster om een bericht te melden: een korte reden (verplicht) en eventueel een toelichting. */
+/**
+ * Venster om een bericht te melden: een korte reden (verplicht) en eventueel een toelichting. Geeft het forum geen
+ * meldlink (als gast), dan gaat de melding per e-mail naar de beheerders, met de link naar het bericht.
+ */
 @Composable
-private fun ReportDialog(post: Post, onDismiss: () -> Unit, onSend: (reason: String, text: String) -> Unit) {
+private fun ReportDialog(
+    post: Post, link: String, topicTitle: String, onDismiss: () -> Unit, onSend: (reason: String, text: String) -> Unit,
+) {
+    val ctx = LocalContext.current
     var reason by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val byMail = post.reportUrl == null
+
+    fun sendMail() {
+        val r = reason.trim()
+        val t = text.trim()
+        val body = buildString {
+            append("Ik meld een bericht van ${post.author} (#${post.id})")
+            if (topicTitle.isNotBlank()) append(" in \"$topicTitle\"")
+            append(".\n$link\n\nReden: $r\n")
+            if (t.isNotEmpty()) append("\nToelichting:\n$t\n")
+        }
+        if (nl.kwillems.zeilersforum.ui.ForumLinks.mail(ctx, "Melding: bericht van ${post.author}", body)) onDismiss()
+        else error = "Er is geen e-mailapp ingesteld. Stuur je melding naar ${nl.kwillems.zeilersforum.ui.ForumLinks.CONTACT_EMAIL}, met de link naar het bericht."
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Bericht melden") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Je melding over het bericht van ${post.author} (#${post.id}) gaat naar de moderators van het forum.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 androidx.compose.material3.OutlinedTextField(
                     value = reason, onValueChange = { reason = it.take(100) },
                     label = { Text("Reden") }, placeholder = { Text("Bijvoorbeeld: beledigend, spam") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    if (byMail) "Je bent niet ingelogd. Je melding over het bericht van ${post.author} (#${post.id}) gaat daarom per " +
+                        "e-mail naar de beheerders (${nl.kwillems.zeilersforum.ui.ForumLinks.CONTACT_EMAIL}). Na Verder opent je " +
+                        "e-mailapp, met de link naar het bericht erin."
+                    else "Je melding over het bericht van ${post.author} (#${post.id}) gaat naar de moderators van het forum.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 androidx.compose.material3.OutlinedTextField(
                     value = text, onValueChange = { text = it },
                     label = { Text("Toelichting (mag leeg)") },
                     minLines = 3, modifier = Modifier.fillMaxWidth(),
                 )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                TextButton(
+                    onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, nl.kwillems.zeilersforum.ui.ForumLinks.CHILD_SAFETY) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                ) {
+                    Icon(Icons.Outlined.PanTool, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Gaat het om misbruik van kinderen? Lees wat je kunt doen", style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSend(reason.trim(), text.trim()) }, enabled = reason.isNotBlank()) { Text("Versturen") }
+            TextButton(
+                onClick = { if (byMail) sendMail() else onSend(reason.trim(), text.trim()) },
+                enabled = reason.isNotBlank(),
+            ) { Text(if (byMail) "Verder" else "Versturen") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuleren") } },
     )

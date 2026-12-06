@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.kwillems.zeilersforum.ZfApp
+import nl.kwillems.zeilersforum.ui.ForumLinks
+import androidx.compose.ui.text.withLink
 
 data class LoginState(val busy: Boolean = false, val error: String? = null, val done: Boolean = false)
 
@@ -153,7 +155,34 @@ fun LoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit) 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Akkoord met de regels, met links naar de pagina's (zoals in de iOS-app).
+                Text(
+                    agreementText(MaterialTheme.colorScheme.primary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                androidx.compose.material3.TextButton(
+                    onClick = { ForumLinks.open(ctx, ForumLinks.REGISTER) },
+                    modifier = Modifier.align(Alignment.Start),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                ) {
+                    Text("Nog geen account? Registreer op zeilersforum.nl${ForumLinks.OUT}", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
+}
+
+/** "Door in te loggen ga je akkoord met de forumregels ↗ en de normen voor kindveiligheid ↗. …", met de twee links erin. */
+private fun agreementText(linkColor: androidx.compose.ui.graphics.Color) = androidx.compose.ui.text.buildAnnotatedString {
+    val style = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = linkColor))
+    fun link(text: String, url: String) =
+        withLink(androidx.compose.ui.text.LinkAnnotation.Url(url, style)) { append(text + ForumLinks.OUT) }
+    append("Door in te loggen ga je akkoord met de ")
+    link("forumregels", ForumLinks.RULES)
+    append(" en de ")
+    link("normen voor kindveiligheid", ForumLinks.CHILD_SAFETY)
+    append(". Beledigingen, intimidatie, porno en misbruik van kinderen worden niet getolereerd: zulke berichten worden " +
+        "verwijderd, en het account kan worden geblokkeerd. Het forum richt zich op zeilers van 18 jaar en ouder.")
 }

@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import nl.kwillems.zeilersforum.ui.ForumLinks
 import nl.kwillems.zeilersforum.data.ImageMode
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -65,6 +66,12 @@ import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.luminance
 
@@ -83,6 +90,39 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
     var chooseIcon by remember { mutableStateOf(false) }
     val ignoredUsers by app.ignoredUsers.items.collectAsStateWithLifecycle()
     var showIgnored by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    fun mailOrHint(subject: String, body: String = "") {
+        if (!ForumLinks.mail(ctx, subject, body)) android.widget.Toast.makeText(
+            ctx, "Er is geen e-mailapp ingesteld. Stuur je e-mail naar ${ForumLinks.CONTACT_EMAIL}.", android.widget.Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Account verwijderen?") },
+        text = {
+            Text(
+                "Stuur een e-mail aan ${ForumLinks.CONTACT_EMAIL} vanaf het adres dat bij je account hoort. De beheerders " +
+                    "verwijderen je account binnen een maand. Je berichten blijven op het forum staan, maar zonder je naam.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDelete = false
+                mailOrHint(
+                    "Account verwijderen",
+                    "Graag wil ik mijn account op zeilersforum.nl laten verwijderen.\n\nGebruikersnaam: ${user.orEmpty()}\n",
+                )
+            }) { Text("E-mail opstellen") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { confirmDelete = false; ForumLinks.open(ctx, ForumLinks.PRIVACY) }) { Text("Privacybeleid lezen") }
+                TextButton(onClick = { confirmDelete = false }) { Text("Annuleer") }
+            }
+        },
+    )
 
     if (showIgnored) AlertDialog(
         onDismissRequest = { showIgnored = false },
@@ -298,7 +338,7 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 headlineContent = { Text("Genegeerde leden" + if (ignoredUsers.isNotEmpty()) " (${ignoredUsers.size})" else "") },
                 supportingContent = {
                     Text(
-                        if (ignoredUsers.isEmpty()) "Negeer iemand via ⋮ bij een bericht. Hun berichten worden ingeklapt, hun onderwerpen en privéberichten verborgen."
+                        if (ignoredUsers.isEmpty()) "Negeer iemand met de drie puntjes (⋮) rechtsboven een bericht van die persoon, en dan “… negeren”. Hun berichten worden ingeklapt, hun onderwerpen en privéberichten verborgen."
                         else "Tik om te zien wie je negeert, of iemand weer te tonen",
                     )
                 },
@@ -325,6 +365,12 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 leadingContent = { Icon(Icons.Filled.AccountCircle, null) },
                 modifier = Modifier.selectable(selected = false, onClick = onLogin, role = Role.Button),
             )
+            if (user != null) ListItem(
+                headlineContent = { Text("Account verwijderen") },
+                supportingContent = { Text("Je account op het forum laten verwijderen, per e-mail aan de beheerders") },
+                leadingContent = { Icon(Icons.Outlined.PersonRemove, null) },
+                modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { confirmDelete = true }),
+            )
             nl.kwillems.zeilersforum.ui.components.UpdateSection(app)
             if (BuildConfig.DEBUG) {
                 ListItem(
@@ -350,6 +396,27 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                     }),
                 )
             }
+            }
+
+            // ---------- Over het forum ----------
+            Group("Over het forum", Icons.Outlined.Info) {
+            @Composable
+            fun Link(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) = ListItem(
+                headlineContent = { Text(title + ForumLinks.OUT) },
+                supportingContent = { Text(subtitle) },
+                leadingContent = { Icon(icon, null) },
+                modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = onClick),
+            )
+            Link("Forumregels", "Wat wel en niet mag op het forum", Icons.Outlined.Gavel) { ForumLinks.open(ctx, ForumLinks.RULES) }
+            Link("Kindveiligheid", "Misbruik van kinderen melden, en wat het forum ertegen doet", Icons.Outlined.PanTool) {
+                ForumLinks.open(ctx, ForumLinks.CHILD_SAFETY)
+            }
+            Link("Privacybeleid", "Welke gegevens de app gebruikt, en waarvoor", Icons.Outlined.Shield) { ForumLinks.open(ctx, ForumLinks.PRIVACY) }
+            Link("Contact met de beheerders", ForumLinks.CONTACT_EMAIL, Icons.Outlined.Email) { mailOrHint("Zeilersforum-app") }
+            Hint(
+                "Het forum en de app zijn van de vereniging Zeilersforum.nl, en richten zich op zeilers van 18 jaar en ouder. " +
+                    "Een ongepast bericht meld je met de drie puntjes (⋮) rechtsboven het bericht, en dan “Melden aan moderators”.",
+            )
             }
             Spacer(Modifier.height(24.dp))
         }

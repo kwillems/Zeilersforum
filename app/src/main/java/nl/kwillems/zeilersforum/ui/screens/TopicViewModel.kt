@@ -469,6 +469,9 @@ class TopicViewModel(
         }
     }
 
+    /** Link naar een bericht op het forum: de pagina waarop het staat, met #nummer. */
+    fun postLink(postId: String): String = pageUrl(postPage[postId] ?: _state.value.firstLoadedPage) + "#" + postId
+
     val ignoredUsers get() = app.ignoredUsers
     val username get() = app.forum.username
 
