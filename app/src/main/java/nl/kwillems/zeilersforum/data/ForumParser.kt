@@ -239,6 +239,7 @@ object ForumParser {
             editUrl = actionLink(table, "edit"),
             deleteUrl = actionLink(table, "delete"),
             reportUrl = table.selectFirst("a[href*=/report/]")?.url("href")?.takeIf { it.isNotBlank() },
+            deleted = table.hasClass("kdeleted"),
         )
     }
 

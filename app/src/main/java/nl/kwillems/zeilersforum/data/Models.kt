@@ -145,6 +145,8 @@ data class Post(
     val deleteUrl: String? = null,
     /** Link "Rapporteren aan moderator" (alleen als je bent ingelogd). */
     val reportUrl: String? = null,
+    /** Verwijderd bericht: alleen moderators zien het nog, het forum markeert het met table.kmsg.kdeleted. */
+    val deleted: Boolean = false,
 )
 
 data class TopicPage(

@@ -101,4 +101,14 @@ class FastParsingTest {
         assertEquals(0, ForumParser.count("?"))
         assertEquals(0, ForumParser.count(null))
     }
+
+    /** Moderators zien verwijderde berichten nog; het forum geeft die tabel de klasse kdeleted. */
+    @Test fun deletedPostIsMarked() {
+        val html = """<div class="kmsg-header"><span class="kmsg-id-left"><a id="1">#1</a></span></div>
+            <table class="kmsg"><tr><td><div class="kmsgtext">Gewoon</div></td></tr></table>
+            <div class="kmsg-header"><span class="kmsg-id-left"><a id="2">#2</a></span></div>
+            <table class="kmsg kdeleted"><tr><td><div class="kmsgtext">Weg</div></td></tr></table>"""
+        val posts = ForumParser.parseTopic(html, "https://zeilersforum.nl/index.php/x/1-y").posts
+        org.junit.Assert.assertEquals(listOf(false, true), posts.map { it.deleted })
+    }
 }

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Visibility
@@ -622,8 +624,31 @@ private fun PostCard(
     val extra = remember(post) { post.attachments.filter { it.url !in inline } }
     val ctx = LocalContext.current
 
-    ElevatedCard(modifier) {
-        Column(Modifier.padding(16.dp)) {
+    // Verwijderd bericht (alleen moderators zien het nog): grijze achtergrond, zoals op de site, met een labeltje.
+    val deletedBg = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF3A3A3C)
+        else androidx.compose.ui.graphics.Color(0xFFE2E2E2)
+    ElevatedCard(
+        modifier,
+        colors = if (post.deleted) androidx.compose.material3.CardDefaults.elevatedCardColors(containerColor = deletedBg)
+            else androidx.compose.material3.CardDefaults.elevatedCardColors(),
+    ) {
+        // Verwijderd: een rode streep langs de linkerkant en een rood labeltje, zodat het niet op een (ook grijs) citaat lijkt.
+        val deletedRed = MaterialTheme.colorScheme.error
+        Column(
+            Modifier
+                .then(if (post.deleted) Modifier.drawBehind { drawRect(deletedRed, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) } else Modifier)
+                .padding(16.dp),
+        ) {
+            if (post.deleted) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(16.dp), tint = deletedRed)
+                    Text(
+                        "Verwijderd bericht, alleen zichtbaar voor moderators",
+                        style = MaterialTheme.typography.labelMedium, color = deletedRed,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.drawBehind {
