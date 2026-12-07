@@ -4,6 +4,14 @@ Android-app voor [zeilersforum.nl](https://zeilersforum.nl). Het is een nieuwe v
 
 De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https://github.com/kwillems/Zeilersforum-iOS).
 
+<p>
+  <img src="art/store/play/telefoon-recent.png" alt="Recente discussies: zien wat er nieuw is" width="300">
+  <img src="art/store/play/telefoon-instellingen.png" alt="Instellingen: kies je eigen stijl" width="300">
+</p>
+<p>
+  <img src="art/store/play/tablet-forum.png" alt="Het forum op een tablet: alle categorieën, met het menu aan de zijkant" width="610">
+</p>
+
 ## Functies
 - Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan / zelf gestart)
 - Nieuw onderwerp starten vanuit een categorie
