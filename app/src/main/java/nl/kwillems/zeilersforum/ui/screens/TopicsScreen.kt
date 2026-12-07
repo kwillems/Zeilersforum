@@ -318,7 +318,6 @@ private fun TopicTile(topic: TopicSummary, onClick: () -> Unit, onHide: (() -> U
     ) {
         Column(Modifier.fillMaxSize().heightIn(min = 112.dp).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (topic.sticky) Icon(Icons.Filled.PushPin, "Vastgezet", tint = sub, modifier = Modifier.padding(end = 4.dp).size(12.dp))
                 Text(
                     topic.category, style = MaterialTheme.typography.labelSmall, color = sub,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -327,6 +326,7 @@ private fun TopicTile(topic: TopicSummary, onClick: () -> Unit, onHide: (() -> U
                     shortAgo(topic.lastPostAgo.ifBlank { topic.lastPostAt }), style = MaterialTheme.typography.labelSmall, color = sub,
                     modifier = Modifier.padding(start = 6.dp, end = 6.dp),
                 )
+                if (topic.sticky) StickyBadge()
             }
             if (fresh) Text(
                 "+${topic.newCount}",
@@ -430,6 +430,8 @@ fun TopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Modifier = Mod
                     color = zf.count, maxLines = 1,
                 )
                 Text(if (topic.replies == 1) "reactie" else "reacties", style = MaterialTheme.typography.labelSmall, color = zf.count)
+                // Vastgezet: een speldje onder het aantal reacties, in het gele vak.
+                if (topic.sticky) Icon(Icons.Filled.PushPin, "Vastgezet", tint = zf.count, modifier = Modifier.padding(top = 4.dp).size(15.dp))
             }
             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 // Titel met rechts "N nieuw", paperclip en verbergen op één regel.
@@ -526,10 +528,10 @@ private fun LimeTopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: Mo
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (topic.sticky) Icon(Icons.Filled.PushPin, "Vastgezet", tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp).size(13.dp))
                 if (topic.hasAttachment) Icon(Icons.Filled.Attachment, "Bijlage", tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp).size(14.dp))
               }
                 Text(shortAgo(topic.lastPostAgo.ifBlank { topic.lastPostAt }), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+                if (topic.sticky) StickyBadge(Modifier.padding(start = 6.dp))
             }
             Text(
                 topic.title,
@@ -619,6 +621,13 @@ private fun CleanTopicCard(topic: TopicSummary, onClick: () -> Unit, modifier: M
                     Icon(Icons.Filled.Attachment, "Bijlage", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                 }
+                // Vastgezet: een labeltje met een speldje in het accent, naast dat met het aantal reacties.
+                if (topic.sticky) {
+                    Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.primary) {
+                        Icon(Icons.Filled.PushPin, "Vastgezet", Modifier.size(12.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
                     Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(12.dp))
                     Spacer(Modifier.width(3.dp))
@@ -699,6 +708,26 @@ fun CategoryCard(c: Category, onClick: () -> Unit) {
                 }
             },
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+        )
+    }
+}
+
+/**
+ * Lime: een vastgezet onderwerp krijgt rechtsboven een limoengeel speldje op een zwart rondje (in het donker
+ * andersom), net als het logo. Het valt op op een witte en op een gele tegel.
+ */
+@Composable
+private fun StickyBadge(modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Box(
+        modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (dark) nl.kwillems.zeilersforum.ui.Volt else nl.kwillems.zeilersforum.ui.OnVolt),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.PushPin, "Vastgezet",
+            tint = if (dark) nl.kwillems.zeilersforum.ui.OnVolt else nl.kwillems.zeilersforum.ui.Volt,
+            modifier = Modifier.size(13.dp),
         )
     }
 }
