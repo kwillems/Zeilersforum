@@ -79,6 +79,16 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // De testversie op de tablet (scripts/op-tablet.sh --test): even snel als de echte app (geoptimaliseerd,
+        // met snelheidsprofiel), maar naast de gewone app, met dezelfde pakketnaam en sleutel als de debugversie.
+        // Zo vervangt hij een eerdere testversie zonder dat inlog en instellingen verdwijnen.
+        create("proef") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {
