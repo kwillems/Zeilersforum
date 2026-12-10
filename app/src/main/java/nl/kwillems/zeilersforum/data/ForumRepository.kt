@@ -379,6 +379,19 @@ class ForumRepository(
      * terug in het resultaat, zodat hij niet nog een keer opgehaald hoeft te worden.
      */
     suspend fun login(username: String, password: String, landing: String = componentUrl(RECENT_URL)): LoginResult = loginMutex.withLock {
+        // Van account wisselen: het werk van het vorige account afbreken en zijn pagina's wissen, net als bij
+        // uitloggen (review 3). Automatisch opnieuw inloggen met hetzelfde account laat lopend werk staan.
+        val previous = _username.value
+        if (previous != null && previous != username.trim()) {
+            session.invalidate {
+                client.dispatcher.cancelAll()
+                topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
+                prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+                pageCache?.clear()
+            }
+        }
+        // Wordt er uitgelogd terwijl deze inlog loopt, dan bewaart hij aan het eind niets (review 3).
+        val epoch = session.current()
         // Schone sessie, zodat altijd met het opgegeven account wordt ingelogd.
         cookies.clear()
         if (username.trim() != _username.value) pageCache?.clear()
@@ -402,14 +415,17 @@ class ForumRepository(
             _loggedIn.value = false
             throw ForumException(ForumParser.loginError(result) ?: "Inloggen mislukt")
         }
-        credentials.save(CredentialStore.Credentials(username.trim(), password))
-        if (_username.value != username.trim()) setAvatar(null)
-        _username.value = username.trim()
-        _loggedIn.value = true
+        session.ifCurrent(epoch) {
+            credentials.save(CredentialStore.Credentials(username.trim(), password))
+            if (_username.value != username.trim()) setAvatar(null)
+            _username.value = username.trim()
+            _loggedIn.value = true
+        } ?: throw ForumException("Uitgelogd tijdens het inloggen")
         sessionAlive()
         // De avatar komt ook mee met elke volgende pagina; alleen bij de allereerste keer hier zoeken.
         if (_avatar.value == null) {
-            withContext(Dispatchers.Default) { ForumParser.myAvatar(ForumParser.document(result)) }?.let(::setAvatar)
+            withContext(Dispatchers.Default) { ForumParser.myAvatar(ForumParser.document(result)) }
+                ?.let { a -> session.ifCurrent(epoch) { setAvatar(a) } }
             if (_avatar.value == null) prefetchScope.launch { lookupAvatar(username.trim()) }
         }
         LoginResult(result, finalUrl)
@@ -477,6 +493,28 @@ class ForumRepository(
     /** Gooit als er sinds [epoch] is uitgelogd; dan mag dit antwoord niets meer bijwerken (M-05). */
     private fun checkEpoch(epoch: Int) {
         if (session.current() != epoch) throw IOException("Uitgelogd tijdens het ophalen")
+    }
+
+    /**
+     * Ook op het forum zelf uitloggen, zodat de sessie en het "onthoud mij"-token daar ongeldig worden (review 3).
+     * Hooguit een paar seconden; lukt het niet (geen internet, geen formulier), dan gaat het uitloggen in de app
+     * gewoon door. true = het forum ziet je daarna als gast.
+     */
+    suspend fun logoutOnServer(): Boolean = logoutOnServerDetail() == "gelukt"
+
+    /** Als [logoutOnServer], met wat er gebeurde (voor de testversie): gelukt, of waarom niet. */
+    suspend fun logoutOnServerDetail(): String {
+        if (!_loggedIn.value && !credentials.has()) return "niet ingelogd"
+        return kotlinx.coroutines.withTimeoutOrNull(6_000) {
+            runCatching {
+                val (action, fields) = ForumParser.logoutForm(get(LOGIN_FORM_URL))
+                    ?: ForumParser.logoutForm(get("$BASE/"))
+                    ?: return@runCatching "geen uitlogformulier gevonden"
+                val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+                val (result, _) = postWithUrl(ForumUrls.formAction(action, "$BASE/index.php/cb-login"), form)
+                if (ForumParser.isLoggedIn(result)) "verstuurd, maar nog ingelogd" else "gelukt"
+            }.getOrElse { "fout: " + it.javaClass.simpleName }
+        } ?: "te traag"
     }
 
     /**

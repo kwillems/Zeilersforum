@@ -8,6 +8,7 @@
   - cookies.xml       de inlogsessie (idem)
   - page_key.xml      de sleutel van de opgeslagen pagina's (die zelf in de cache staan, ook niet mee)
   - profile.xml       gebruikersnaam en avatar: zonder inlog heeft dat op een ander toestel geen zin
+  - files/debug/      testkopieën van pagina's (alleen in de ontwikkelversie; review 3)
 
   WEL mee, bewust: je eigen keuzes, zodat je ze op een nieuw toestel terug hebt
   - reading.xml       waar je was in een onderwerp
@@ -20,4 +21,5 @@
     <exclude domain="sharedpref" path="cookies.xml" />
     <exclude domain="sharedpref" path="page_key.xml" />
     <exclude domain="sharedpref" path="profile.xml" />
+    <exclude domain="file" path="debug/" />
 </full-backup-content>

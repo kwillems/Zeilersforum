@@ -74,8 +74,10 @@ class LoginViewModel(private val app: ZfApp) : ViewModel() {
     }
 
     fun logout() {
-        app.logout()
-        _state.update { LoginState() }
+        viewModelScope.launch {
+            app.logout().join()
+            _state.update { LoginState() }
+        }
     }
 }
 

@@ -68,6 +68,8 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             .followSslRedirects(false)
             .dns(nl.kwillems.zeilersforum.data.ForumOnlyDns())
             .addInterceptor(nl.kwillems.zeilersforum.data.ForumRedirects())
+            // Hooguit 10 MB per forumpagina (een gewone pagina is ~0,1 MB); geteld na het uitpakken (review 3).
+            .addInterceptor(nl.kwillems.zeilersforum.data.MaxSizeInterceptor(10L * 1024 * 1024))
             .addNetworkInterceptor(nl.kwillems.zeilersforum.data.ForumOnlyInterceptor())
             .build()
         // Foto's en avatars: http wordt https, en alleen forumcookies naar het forum zelf.
@@ -146,11 +148,16 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
      * Uitloggen: inlog, cookies en opgeslagen pagina's wissen (ForumRepository), en ook de opgeslagen foto's,
      * waaronder bijlagen uit het Clubhuis (hertoets, R-04).
      */
-    fun logout() {
+    fun logout(): kotlinx.coroutines.Job = appScope.launch {
+        // Eerst op het forum uitloggen (sessie en "onthoud mij" ongeldig), dan alles op het toestel wissen.
+        // In appScope, zodat het afmaakt ook als je het scherm intussen verlaat.
+        val onServer = forum.logoutOnServerDetail()
+        // Alleen in de testversie, en als fout gemeld: sommige toestellen tonen alleen foutregels in het logboek.
+        if (BuildConfig.APPLICATION_ID.endsWith(".debug")) android.util.Log.e("Zeilersforum", "Uitloggen op het forum: $onServer")
         forum.logout()
-        val loader = SingletonImageLoader.get(this)
+        val loader = SingletonImageLoader.get(this@ZfApp)
         loader.memoryCache?.clear()
-        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { loader.diskCache?.clear() }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loader.diskCache?.clear() }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

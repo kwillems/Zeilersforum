@@ -255,6 +255,7 @@ class ReplyViewModel(
     fun addFiles(context: Context, uris: List<Uri>) {
         val refused = mutableListOf<String>()
         val tooBig = mutableListOf<String>()
+        val overTotal = mutableListOf<String>()
         val photoUris = mutableListOf<Uri>()
         _state.update { st ->
             var s = st
@@ -266,6 +267,8 @@ class ReplyViewModel(
                     ext !in ForumRepository.ALLOWED_EXTENSIONS -> refused += name
                     size > MAX_FILE_BYTES -> tooBig += name
                     ext in PHOTO_EXTENSIONS -> photoUris += uri
+                    // Alle bestanden samen hooguit 30 MB (review 3); foto's worden verkleind en tellen nauwelijks.
+                    s.files.sumOf { maxOf(it.size, 0L) } + maxOf(size, 0L) > MAX_TOTAL_BYTES -> overTotal += name
                     s.files.none { it.uri == uri } -> s = s.copy(files = s.files + PickedFile(uri, name, size))
                 }
             }
@@ -274,6 +277,9 @@ class ReplyViewModel(
                     "${it.joinToString()}: dit bestandstype mag niet op het forum. Toegestaan: ${ForumRepository.ALLOWED_EXTENSIONS.joinToString(", ")}."
                 },
                 tooBig.takeIf { it.isNotEmpty() }?.let { "${it.joinToString()}: te groot (max. ${MAX_FILE_BYTES / 1_000_000} MB)." },
+                overTotal.takeIf { it.isNotEmpty() }?.let {
+                    "${it.joinToString()}: de bijlagen worden samen te groot (max. ${MAX_TOTAL_BYTES / 1_000_000} MB per bericht)."
+                },
             ).joinToString("\n").ifBlank { null }
             s.copy(error = msg ?: s.error)
         }
@@ -301,15 +307,21 @@ class ReplyViewModel(
             _state.update { it.copy(sending = true, error = null) }
             runCatching {
                 val images = withContext(Dispatchers.IO) {
+                    var total = 0L
+                    fun count(name: String, bytes: ByteArray): ByteArray {
+                        total += bytes.size
+                        if (total > MAX_TOTAL_BYTES) error("De bijlagen zijn samen te groot (max. ${MAX_TOTAL_BYTES / 1_000_000} MB per bericht); $name past er niet meer bij")
+                        return bytes
+                    }
                     s.photos.map { p ->
-                        ForumRepository.Upload(p.fileName, compress(context, p.uri), "image/jpeg", inline = true, key = p.key)
+                        ForumRepository.Upload(p.fileName, count(p.fileName, compress(context, p.uri)), "image/jpeg", inline = true, key = p.key)
                     } + s.files.map { f ->
                         // Hooguit 10 MB lezen, ook als de grootte vooraf onbekend was.
                         val bytes = context.contentResolver.openInputStream(f.uri)?.use {
                             nl.kwillems.zeilersforum.data.readAtMost(it, MAX_FILE_BYTES)
                                 ?: error("${f.name} is te groot (max. ${MAX_FILE_BYTES / 1_000_000} MB)")
                         } ?: error("${f.name} kon niet worden gelezen")
-                        ForumRepository.Upload(safeName(f.name), bytes, mimeType(context, f), inline = false)
+                        ForumRepository.Upload(safeName(f.name), count(f.name, bytes), mimeType(context, f), inline = false)
                     }
                 }
                 when {
@@ -330,6 +342,8 @@ class ReplyViewModel(
         const val MAX_ATTACHMENTS = 6
         /** Grens per bestand; de server weigert grote bestanden toch. */
         const val MAX_FILE_BYTES = 10_000_000L
+        /** Alle bijlagen van één bericht samen (review 3). */
+        const val MAX_TOTAL_BYTES = 30_000_000L
         /** Deze worden als foto verkleind (gif niet, dan blijft een bewegende gif bewegen). */
         private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
 

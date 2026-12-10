@@ -142,4 +142,29 @@ class SessionAndRedirectTest {
             assertEquals(works, prefs.map.containsKey("cookies_enc"))
         }
     }
+
+    @Test fun logoutFormIsFoundForMembersOnly() {
+        // Review 3: bij uitloggen ook het forum laten uitloggen. Het formulier zoals Community Builder het toont.
+        val member = """
+            <form action="https://zeilersforum.nl/index.php/cb-logout" method="post" id="login-form" class="cbLogoutForm">
+              <input type="hidden" name="option" value="com_comprofiler" />
+              <input type="hidden" name="view" value="logout" />
+              <input type="hidden" name="op2" value="logout" />
+              <input type="hidden" name="return" value="B:aHR0cHM6Ly96ZWlsZXJzZm9ydW0ubmwv" />
+              <input type="hidden" name="cbsecuritym3" value="cbm_1234" />
+              <button type="submit">Uitloggen</button>
+            </form>"""
+        val (action, fields) = ForumParser.logoutForm(member)!!
+        assertEquals("https://zeilersforum.nl/index.php/cb-logout", action)
+        assertEquals("logout", fields["op2"])
+        assertEquals("cbm_1234", fields["cbsecuritym3"])
+        // Joomla-variant zonder CB-klasse.
+        val joomla = """<form action="/index.php" method="post"><input type="hidden" name="task" value="user.logout"/>
+            <input type="hidden" name="abc123" value="1"/></form>"""
+        assertEquals("1", ForumParser.logoutForm(joomla)!!.second["abc123"])
+        // Gast: alleen het inlogformulier, dus niets.
+        val guest = java.io.File("../../Zeilersforum-iOS/ZeilersforumKit/Fixtures/loginform.html").takeIf { it.exists() }?.readText()
+            ?: """<form class="cbLoginForm"><input type="hidden" name="op2" value="login"/><input name="passwd"/></form>"""
+        assertNull(ForumParser.logoutForm(guest))
+    }
 }

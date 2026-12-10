@@ -653,6 +653,23 @@ object ForumParser {
         return form.url("action").ifBlank { "$BASE/index.php/cb-login" } to fields
     }
 
+    /**
+     * Het uitlogformulier van Community Builder (of Joomla), zoals het voor een ingelogd lid op de pagina staat:
+     * actie en verborgen velden (met het beveiligingstoken). Null als er geen is (bijvoorbeeld als gast).
+     */
+    fun logoutForm(html: String): Pair<String, LinkedHashMap<String, String>>? {
+        val doc = Jsoup.parse(html, BASE)
+        val form = doc.selectFirst("form.cbLogoutForm")
+            ?: doc.select("form").firstOrNull {
+                it.selectFirst("input[name=op2][value=logout], input[name=view][value=logout], input[name=task][value=user.logout]") != null
+            }
+            ?: return null
+        if (form.selectFirst("input[name=passwd]") != null) return null
+        val fields = LinkedHashMap<String, String>()
+        form.select("input[type=hidden]").forEach { if (it.attr("name").isNotEmpty()) fields[it.attr("name")] = it.attr("value") }
+        return form.url("action").ifBlank { "$BASE/index.php/cb-login" } to fields
+    }
+
     fun loginError(html: String): String? =
         Jsoup.parse(html).selectFirst("div.alert-error div.alert-message, div.alert-message")?.text()
 

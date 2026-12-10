@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Back-up en overzetten naar een nieuw toestel, Android 12 en nieuwer. Dezelfde keuzes als in backup_rules.xml,
-  daar per gegevensgroep uitgelegd (veiligheidsreview L-03, hertoets 2): inlog, sessie, paginasleutel en profiel
-  niet; leesplekken, verborgen onderwerpen, genegeerde leden en instellingen wel.
+  daar per gegevensgroep uitgelegd (veiligheidsreview L-03, hertoets 2): inlog, sessie, paginasleutel, profiel en
+  testkopieën niet; leesplekken, verborgen onderwerpen, genegeerde leden en instellingen wel.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -10,11 +10,13 @@
         <exclude domain="sharedpref" path="cookies.xml" />
         <exclude domain="sharedpref" path="page_key.xml" />
         <exclude domain="sharedpref" path="profile.xml" />
+        <exclude domain="file" path="debug/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="credentials.xml" />
         <exclude domain="sharedpref" path="cookies.xml" />
         <exclude domain="sharedpref" path="page_key.xml" />
         <exclude domain="sharedpref" path="profile.xml" />
+        <exclude domain="file" path="debug/" />
     </device-transfer>
 </data-extraction-rules>
