@@ -24,6 +24,8 @@ android {
         targetSdk = 37
         versionCode = 321
         versionName = "3.1.0"
+        // Alleen om de updatemelding te bekijken: ./gradlew assemblePlayProef -PfakeUpdate=true
+        buildConfigField("boolean", "FAKE_UPDATE", (project.findProperty("fakeUpdate") == "true").toString())
     }
 
     signingConfigs {
@@ -97,6 +99,8 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // Vraagt de Play Store of er een nieuwere versie is (updatemelding); installeren doet de Play Store zelf.
+    implementation(libs.play.app.update)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)

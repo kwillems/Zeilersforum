@@ -30,6 +30,9 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var settings: SettingsRepository
         private set
+    /** Updatemelding: staat er een nieuwere versie in de Play Store? */
+    lateinit var storeUpdates: nl.kwillems.zeilersforum.data.StoreUpdates
+        private set
     lateinit var readingPositions: nl.kwillems.zeilersforum.data.ReadingPositions
         private set
     lateinit var hiddenTopics: nl.kwillems.zeilersforum.data.HiddenTopics
@@ -73,6 +76,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { pageKey.get() },
         )
         settings = SettingsRepository(this)
+        storeUpdates = nl.kwillems.zeilersforum.data.StoreUpdates(this)
         readingPositions = nl.kwillems.zeilersforum.data.ReadingPositions(getSharedPreferences("reading", MODE_PRIVATE))
         hiddenTopics = nl.kwillems.zeilersforum.data.HiddenTopics(getSharedPreferences("hidden_topics", MODE_PRIVATE))
         ignoredUsers = nl.kwillems.zeilersforum.data.IgnoredUsers(getSharedPreferences("ignored_users", MODE_PRIVATE))

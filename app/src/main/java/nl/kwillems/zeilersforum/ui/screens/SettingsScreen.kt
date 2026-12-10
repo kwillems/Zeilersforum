@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -372,10 +373,19 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { confirmDelete = true }),
             )
             // De Play Store werkt de app bij; de app zoekt, downloadt en installeert zelf niets.
+            val updateAvailable by app.storeUpdates.available.collectAsStateWithLifecycle()
+            val storeCtx = androidx.compose.ui.platform.LocalContext.current
             ListItem(
                 headlineContent = { Text("Versie ${BuildConfig.VERSION_NAME.substringBefore('-')}") },
-                supportingContent = { Text("Updates komen via de Google Play Store") },
-                leadingContent = { Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                supportingContent = {
+                    Text(if (updateAvailable) "Er is een nieuwe versie. Tik om bij te werken in de Play Store" else "Updates komen via de Google Play Store")
+                },
+                leadingContent = {
+                    // Oranje, net als het stipje op het tandwiel: hier staat de nieuwe versie.
+                    if (updateAvailable) Icon(Icons.Filled.NewReleases, null, tint = nl.kwillems.zeilersforum.ui.components.UpdateOrange)
+                    else Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                },
+                modifier = if (updateAvailable) Modifier.selectable(selected = false, role = Role.Button, onClick = { app.storeUpdates.openStore(storeCtx) }) else Modifier,
             )
             if (BuildConfig.DEBUG) {
                 ListItem(

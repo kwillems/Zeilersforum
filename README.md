@@ -41,7 +41,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
-- Updates via de Google Play Store; de app zoekt, downloadt en installeert zelf niets
+- Updates via de Google Play Store. Staat er een nieuwere versie klaar, dan meldt de app dat bovenaan Recent (via Googles eigen "In-app updates", hooguit eens per uur), met "Bijwerken" naar de Play Store en "Later". De app downloadt en installeert zelf niets. De melding bekijken in een testversie: `./gradlew assemblePlayProef -PfakeUpdate=true`
 - Snel: pagina's worden één keer ingelezen, de app wordt bij het bijwerken meteen naar machinecode vertaald, en je blijft ingelogd via "onthoud mij" (zie [Snelheid](#snelheid))
 
 ## Installeren

@@ -130,6 +130,14 @@ fun HomeScreen(
     val username by app.forum.username.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) app.forum.ensureAvatar() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Bij openen of terugkomen in de app (hooguit eens per uur) de Play Store vragen of er een nieuwere versie is.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val job = scope.launch { app.storeUpdates.checkIfDue() }
+        onPauseOrDispose { job.cancel() }
+    }
+    val updateAvailable by app.storeUpdates.available.collectAsStateWithLifecycle()
+    val updateDismissed by app.storeUpdates.dismissed.collectAsStateWithLifecycle()
+    val homeCtx = androidx.compose.ui.platform.LocalContext.current
     val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
     val lime = nl.kwillems.zeilersforum.ui.zf.lime
@@ -178,7 +186,10 @@ fun HomeScreen(
                 }
             }
             IconButton(onClick = onSettings) {
-                Icon(Icons.Filled.Settings, "Instellingen")
+                // Oranje stipje zolang er een nieuwere versie in de Play Store staat (ook na "Later").
+                BadgedBox(badge = { if (updateAvailable) nl.kwillems.zeilersforum.ui.components.UpdateDot(ring = nl.kwillems.zeilersforum.ui.zf.bar) }) {
+                    Icon(Icons.Filled.Settings, if (updateAvailable) "Instellingen, er is een nieuwe versie" else "Instellingen")
+                }
             }
         }
         Box(Modifier.fillMaxSize()) {
@@ -208,6 +219,12 @@ fun HomeScreen(
                         if (mineState.topics.isEmpty() && (mineState.loading || mineState.refreshing)) null else mineState.topics
                     } else null
                     TopicListContent(recentVm, onOpenTopic = openTopic, modifier = mod, header = {
+                        if (updateAvailable && !updateDismissed) item(key = "update") {
+                            nl.kwillems.zeilersforum.ui.components.UpdateBanner(
+                                onUpdate = { app.storeUpdates.openStore(homeCtx) },
+                                onLater = { app.storeUpdates.dismiss() },
+                            )
+                        }
                         if (lime) item(key = "hello") {
                             LimeHeader(
                                 topics = recentState.topics, period = period, pmUnread = pmUnread ?: 0, loggedIn = loggedIn, mine = mineTopics,
