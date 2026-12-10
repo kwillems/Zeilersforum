@@ -136,6 +136,22 @@ class PmListViewModel(val app: ZfApp) : ViewModel() {
         }
     }
 
+    /** Prullenbak: een bericht terugzetten in postvak in of verzonden. */
+    fun restore(id: String) {
+        _pending.update { it + key(id, PmBox.TRASH) }
+        viewModelScope.launch {
+            val r = runCatching { app.forum.pmRestore(id) }
+            runCatching { app.forum.pmList(_state.value.box, 1) }.onSuccess { p ->
+                _state.update { it.copy(items = p.items, page = p.page, totalPages = p.totalPages) }
+            }
+            _pending.update { it - key(id, PmBox.TRASH) }
+            r.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(error = "Terugzetten is niet gelukt: " + e.friendly()) }
+            }
+        }
+    }
+
     /** "Ongedaan maken": de laatst verwijderde berichten terug in de lijst, er gaat niets naar het forum. */
     fun undoDelete() {
         pendingJob?.cancel(); pendingJob = null
@@ -283,7 +299,7 @@ fun PmListContent(
     }
     LaunchedEffect(state.error) {
         val e = state.error
-        if (e != null && e.startsWith("Verwijderen")) snackbar.showSnackbar(e)
+        if (e != null && (e.startsWith("Verwijderen") || e.startsWith("Terugzetten"))) snackbar.showSnackbar(e)
     }
     androidx.activity.compose.BackHandler(enabled = selecting) { vm.stopSelecting() }
     val listState = rememberLazyListState()
@@ -316,11 +332,11 @@ fun PmListContent(
             }
         } else {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                listOf(PmBox.INBOX to "Postvak in", PmBox.OUTBOX to "Verzonden").forEachIndexed { i, (box, label) ->
+                listOf(PmBox.INBOX to "Postvak in", PmBox.OUTBOX to "Verzonden", PmBox.TRASH to "Prullenbak").forEachIndexed { i, (box, label) ->
                     SegmentedButton(
                         selected = state.box == box,
                         onClick = { vm.setBox(box) },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        shape = SegmentedButtonDefaults.itemShape(i, 3),
                     ) { Text(label) }
                 }
             }
@@ -342,7 +358,24 @@ fun PmListContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(shown, key = { it.id }) { m ->
+                    if (state.box == PmBox.TRASH) {
+                        item(key = "trash-note") {
+                            Text(
+                                "Verwijderde berichten blijven hier 48 uur staan. Om een bericht te lezen, zet je het terug.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                        items(shown, key = { it.id }) { m ->
+                            TrashRow(m, onRestore = {
+                                vm.restore(m.id)
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    snackbar.showSnackbar(if (m.sent) "Teruggezet in verzonden" else "Teruggezet in postvak in")
+                                }
+                            })
+                        }
+                    } else items(shown, key = { it.id }) { m ->
                         val isSelected = m.id in selected
                         val toggle = { vm.toggle(m.id) }
                         // Naar links vegen = verwijderen (met "Ongedaan maken"); niet tijdens het selecteren.
@@ -372,7 +405,8 @@ fun PmListContent(
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                     }
                     if (!state.loading && shown.isEmpty()) item {
-                        Text("Geen berichten", color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(16.dp))
+                        Text(if (state.box == PmBox.TRASH) "De prullenbak is leeg" else "Geen berichten",
+                            color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(16.dp))
                     }
                 }
             }
@@ -432,6 +466,28 @@ private fun PmRow(
                     "Nog niet gelezen", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                 )
             }
+        }
+    }
+}
+
+/** Eén regel in de prullenbak: van of aan wie, de eerste woorden, wanneer verwijderd, en "Terugzetten". */
+@Composable
+private fun TrashRow(m: PmSummary, onRestore: () -> Unit) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (if (m.sent) "Aan " else "Van ") + m.partner,
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    m.preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text("Verwijderd ${m.date}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
+            TextButton(onClick = onRestore) { Text("Terugzetten") }
         }
     }
 }

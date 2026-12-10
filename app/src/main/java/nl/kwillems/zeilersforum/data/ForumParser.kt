@@ -549,6 +549,40 @@ object ForumParser {
         return PmPage(items, current, maxOf(current, pages), total)
     }
 
+    fun parsePmTrash(html: String, url: String): PmPage = parsePmTrash(document(html, url))
+
+    /**
+     * De prullenbak van uddeIM: per rij "< naam" (ontvangen) of "> naam" (verstuurd), de eerste woorden,
+     * wanneer verwijderd, en een link "terug zetten" (task=restore&messageid=…). Lezen kan pas na terugzetten.
+     */
+    fun parsePmTrash(doc: Document): PmPage {
+        if (doc.selectFirst("#uddeim") == null) {
+            if (doc.selectFirst("input[name=passwd]") != null) throw NotLoggedInException()
+            throw ForumException(pageError(doc) ?: "Prullenbak niet gevonden")
+        }
+        val items = doc.select("#uddeim-overview tr").mapNotNull { tr ->
+            val restore = tr.selectFirst("a[href*=task=restore]") ?: return@mapNotNull null
+            val id = Regex("messageid=(\\d+)").find(restore.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
+            val tds = tr.select("> td")
+            val who = tds.getOrNull(1)?.selectFirst("a")
+            val raw = (who?.text() ?: tds.getOrNull(1)?.text()).orEmpty().trim()
+            PmSummary(
+                id = id,
+                partner = raw.removePrefix("<").removePrefix(">").trim(),
+                partnerUrl = who?.url("href")?.let(::fixUrl),
+                partnerOnline = tds.getOrNull(1)?.selectFirst("img[src*=icon_online]") != null,
+                preview = tds.getOrNull(2)?.text()?.trim().orEmpty(),
+                date = tds.getOrNull(3)?.text()?.trim().orEmpty(),
+                unread = tr.selectFirst("img[src*=/new_im]") != null,
+                sent = raw.startsWith(">"),
+            )
+        }
+        val nav = doc.selectFirst("#uddeim-pagenav")
+        val current = nav?.selectFirst("span.pagenav")?.text()?.toIntOrNull() ?: 1
+        val pages = nav?.select(".pagenav")?.mapNotNull { it.text().toIntOrNull() }?.maxOrNull() ?: 1
+        return PmPage(items, current, maxOf(current, pages), items.size)
+    }
+
     fun parsePm(html: String, url: String): PmMessage = parsePm(document(html, url), url)
 
     fun parsePm(doc: Document, url: String): PmMessage {

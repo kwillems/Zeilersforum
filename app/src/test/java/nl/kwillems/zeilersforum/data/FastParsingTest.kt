@@ -111,4 +111,27 @@ class FastParsingTest {
         val posts = ForumParser.parseTopic(html, "https://zeilersforum.nl/index.php/x/1-y").posts
         org.junit.Assert.assertEquals(listOf(false, true), posts.map { it.deleted })
     }
+    /** Prullenbak van uddeIM, nagebootst met dezelfde opbouw als de echte pagina (zonder echte namen). */
+    @Test fun pmTrashIsParsed() {
+        val pm = "https://zeilersforum.nl/index.php/component/uddeim/"
+        val html = """<div id="uddeim"><div id="uddeim-overview"><table>
+            <tr><th>&nbsp;</th><th>Van / Aan</th><th>Bericht</th><th>Verwijderd</th><th>&nbsp;</th></tr>
+            <tr class="sectiontableentry1"><td><img src="/images/nonew_im.gif"></td>
+              <td><a href="/index.php/mijn-gegevens-mijn-menu-21/lid-a">&lt; LidA</a>&nbsp;<img src="/x/icon_offline.gif"></td>
+              <td>Eerste woorden van...</td><td>10 Dec 26, 12:03</td>
+              <td><a href="${pm}?task=restore&amp;Itemid=0&amp;limit=20&amp;messageid=111&amp;start=0"><img alt="terug zetten"></a></td></tr>
+            <tr class="sectiontableentry2"><td><img src="/images/nonew_im.gif"></td>
+              <td><a href="/index.php/mijn-gegevens-mijn-menu-21/lid-b">&gt; LidB</a>&nbsp;<img src="/x/icon_online.gif"></td>
+              <td>Graag gedaan!</td><td>10 Dec 26, 14:49</td>
+              <td><a href="${pm}?task=restore&amp;Itemid=0&amp;limit=20&amp;messageid=222&amp;start=0"><img alt="terug zetten"></a></td></tr>
+            </table></div><div id="uddeim-bottomlines"><p>Berichten in de prullenbak worden na 48 uur automatisch gewist.</p></div></div>"""
+        val p = ForumParser.parsePmTrash(html, "${pm}?task=trashcan")
+        assertEquals(listOf("111", "222"), p.items.map { it.id })
+        assertEquals(listOf("LidA", "LidB"), p.items.map { it.partner })
+        assertEquals(listOf(false, true), p.items.map { it.sent })
+        assertEquals(listOf(false, true), p.items.map { it.partnerOnline })
+        assertEquals("Graag gedaan!", p.items[1].preview)
+        assertEquals("10 Dec 26, 12:03", p.items[0].date)
+        assertTrue(p.items[0].partnerUrl!!.endsWith("/lid-a"))
+    }
 }

@@ -482,9 +482,15 @@ class ForumRepository(
     }
 
     suspend fun pmList(box: PmBox, page: Int): PmPage {
-        val task = if (box == PmBox.INBOX) "inbox" else "outbox"
+        val task = when (box) { PmBox.INBOX -> "inbox"; PmBox.OUTBOX -> "outbox"; PmBox.TRASH -> "trashcan" }
         val url = "$PM_URL?task=$task" + if (page > 1) "&limit=20&start=${(page - 1) * 20}" else ""
-        return memberPage(url) { ForumParser.parsePmList(it, url) }
+        return if (box == PmBox.TRASH) memberPage(url) { ForumParser.parsePmTrash(it) }
+        else memberPage(url) { ForumParser.parsePmList(it, url) }
+    }
+
+    /** Zet een bericht uit de prullenbak terug in postvak in of verzonden (zoals "terug zetten" op de site). */
+    suspend fun pmRestore(id: String) {
+        memberPage("$PM_URL?task=restore&messageid=$id&limit=20&start=0") { }
     }
 
     private fun pmUrl(id: String, box: PmBox) = "$PM_URL?task=${if (box == PmBox.INBOX) "show" else "showout"}&messageid=$id"

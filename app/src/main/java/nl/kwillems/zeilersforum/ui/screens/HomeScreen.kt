@@ -252,7 +252,7 @@ fun HomeScreen(
                 // Rechtsboven "Selecteren", zoals "Selecteer" op de iPhone en iPad; lang indrukken kan ook.
                 actions = {
                     actions()
-                    if (loggedIn && !pmSelecting && pmState.items.isNotEmpty()) TextButton(onClick = { pmVm.startSelecting() }) {
+                    if (loggedIn && !pmSelecting && pmState.box != nl.kwillems.zeilersforum.data.PmBox.TRASH && pmState.items.isNotEmpty()) TextButton(onClick = { pmVm.startSelecting() }) {
                         Text("Selecteren", color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     }
                 },

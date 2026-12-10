@@ -170,7 +170,8 @@ typealias ReplyForm = PostForm
 
 // ---------- Privéberichten (uddeIM) ----------
 
-enum class PmBox { INBOX, OUTBOX }
+/** Postvak in, verzonden, of de prullenbak (verwijderde berichten, 48 uur bewaard op de site). */
+enum class PmBox { INBOX, OUTBOX, TRASH }
 
 /** Eén regel in postvak in of verzonden. */
 data class PmSummary(
@@ -183,6 +184,8 @@ data class PmSummary(
     val date: String,
     /** Postvak in: ik heb het nog niet gelezen. Verzonden: de ontvanger heeft het nog niet gelezen. */
     val unread: Boolean,
+    /** Prullenbak: dit bericht heb ik zelf verstuurd (aan [partner]); anders ontvangen (van [partner]). */
+    val sent: Boolean = false,
 )
 
 data class PmPage(val items: List<PmSummary>, val page: Int, val totalPages: Int, val total: Int)
