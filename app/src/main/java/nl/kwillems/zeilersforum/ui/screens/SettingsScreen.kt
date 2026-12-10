@@ -371,7 +371,12 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 leadingContent = { Icon(Icons.Outlined.PersonRemove, null) },
                 modifier = Modifier.selectable(selected = false, role = Role.Button, onClick = { confirmDelete = true }),
             )
-            nl.kwillems.zeilersforum.ui.components.UpdateSection(app)
+            // De Play Store werkt de app bij; de app zoekt, downloadt en installeert zelf niets.
+            ListItem(
+                headlineContent = { Text("Versie ${BuildConfig.VERSION_NAME.substringBefore('-')}") },
+                supportingContent = { Text("Updates komen via de Google Play Store") },
+                leadingContent = { Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+            )
             if (BuildConfig.DEBUG) {
                 ListItem(
                     headlineContent = { Text("Test: privéberichtpagina's bewaren") },

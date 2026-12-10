@@ -24,8 +24,6 @@ android {
         targetSdk = 37
         versionCode = 321
         versionName = "3.1.0"
-        // Geen eigen updater meer (veiligheidsreview, N-03): de Play Store werkt de app bij.
-        buildConfigField("boolean", "UPDATES", "false")
     }
 
     signingConfigs {

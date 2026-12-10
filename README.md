@@ -106,7 +106,6 @@ Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsl
 | `data/ForumText.kt` | Tekst klaarmaken voor het forum: emoji naar smileys, of weglaten wat de database niet kan opslaan |
 | `data/IgnoredUsers.kt` | Leden die je negeert (alleen op het toestel) |
 | `data/CredentialStore.kt` | Versleutelde opslag van gebruikersnaam en wachtwoord |
-| `data/UpdateManager.kt` | Lege vervanger van de vroegere updater (de Play Store werkt de app bij) |
 | `ui/screens/*` | De schermen |
 
 Verandert de website, dan hoeft meestal alleen `ForumParser.kt` aangepast te worden.

@@ -129,15 +129,7 @@ fun HomeScreen(
     val avatar by app.forum.avatar.collectAsStateWithLifecycle()
     val username by app.forum.username.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) app.forum.ensureAvatar() }
-    // Stipje op het tandwiel zolang er een nieuwere versie is (ook na herstarten, tot je hebt bijgewerkt).
-    val updateAvailable by app.updates.updatePending.collectAsStateWithLifecycle(initialValue = false)
-
-    // Eens per uur bij openen of terugkomen in de app op updates controleren (als dat aan staat).
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        val job = scope.launch { app.updates.checkIfDue() }
-        onPauseOrDispose { job.cancel() }
-    }
     val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
     val lime = nl.kwillems.zeilersforum.ui.zf.lime
@@ -186,9 +178,7 @@ fun HomeScreen(
                 }
             }
             IconButton(onClick = onSettings) {
-                BadgedBox(badge = { if (updateAvailable) nl.kwillems.zeilersforum.ui.components.UpdateDot(ring = nl.kwillems.zeilersforum.ui.zf.bar) }) {
-                    Icon(Icons.Filled.Settings, if (updateAvailable) "Instellingen, er is een update" else "Instellingen")
-                }
+                Icon(Icons.Filled.Settings, "Instellingen")
             }
         }
         Box(Modifier.fillMaxSize()) {
@@ -218,7 +208,6 @@ fun HomeScreen(
                         if (mineState.topics.isEmpty() && (mineState.loading || mineState.refreshing)) null else mineState.topics
                     } else null
                     TopicListContent(recentVm, onOpenTopic = openTopic, modifier = mod, header = {
-                        item(key = "update") { nl.kwillems.zeilersforum.ui.components.UpdateBanner(app, onOpen = onSettings) }
                         if (lime) item(key = "hello") {
                             LimeHeader(
                                 topics = recentState.topics, period = period, pmUnread = pmUnread ?: 0, loggedIn = loggedIn, mine = mineTopics,

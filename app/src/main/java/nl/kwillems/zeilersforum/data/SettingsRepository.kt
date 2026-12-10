@@ -15,13 +15,6 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val style: AppStyle = AppStyle.CLASSIC,
     val imageMode: ImageMode = ImageMode.ALWAYS,
-    /** Eens per dag bij het openen kijken of er een nieuwe versie op GitHub staat. */
-    val autoCheckUpdates: Boolean = true,
-    val lastUpdateCheck: Long = 0,
-    /** Nieuwste versie die bij de laatste controle op GitHub stond (leeg = onbekend). */
-    val latestKnownVersion: String = "",
-    /** De nieuwste bekende versie staat in de Play Store (zie UpdateManager.PLAY_STORE_MARKER). */
-    val latestInPlayStore: Boolean = false,
     /** Hoe ver "Recente discussies" teruggaat (keuzelijst van de site). */
     val recentPeriod: RecentPeriod = RecentPeriod.SINCE_LAST_VISIT,
     /** Bij openen van een onderwerp terug naar het bericht waar je was, per volgorde. */
@@ -67,10 +60,6 @@ class SettingsRepository(private val context: Context) {
             imageMode = p[IMAGE_MODE]?.let { runCatching { ImageMode.valueOf(it) }.getOrNull() }
                 // Overgang van de oude aan/uit-schakelaar.
                 ?: if (p[IMAGES] == false) ImageMode.ON_TAP else ImageMode.ALWAYS,
-            autoCheckUpdates = p[AUTO_UPDATE] ?: true,
-            lastUpdateCheck = p[LAST_UPDATE_CHECK] ?: 0,
-            latestKnownVersion = p[LATEST_KNOWN_VERSION] ?: "",
-            latestInPlayStore = p[LATEST_IN_PLAY_STORE] ?: false,
             recentPeriod = p[RECENT_PERIOD]?.let { runCatching { RecentPeriod.valueOf(it) }.getOrNull() } ?: RecentPeriod.SINCE_LAST_VISIT,
             // Overgang van de eerdere keuzelijst (alleen in een testversie geweest).
             resumeOldestFirst = p[RESUME_OLDEST] ?: (p[RESUME_MODE] != "OFF"),
@@ -84,11 +73,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPostOrder(v: PostOrder) = context.dataStore.edit { it[ORDER] = v.name }
     suspend fun setThemeMode(v: ThemeMode) = context.dataStore.edit { it[THEME] = v.name }
     suspend fun setStyle(v: AppStyle) = context.dataStore.edit { it[STYLE] = v.name }
-    suspend fun setAutoCheckUpdates(v: Boolean) = context.dataStore.edit { it[AUTO_UPDATE] = v }
-    suspend fun setLastUpdateCheck(v: Long) = context.dataStore.edit { it[LAST_UPDATE_CHECK] = v }
-    suspend fun setLatestKnownVersion(v: String, playStore: Boolean = false) = context.dataStore.edit {
-        it[LATEST_KNOWN_VERSION] = v
-        it[LATEST_IN_PLAY_STORE] = playStore
+    /** Opgeslagen gegevens van de vroegere updater (tot en met 3.1.0) opruimen. */
+    suspend fun dropUpdaterLeftovers() = context.dataStore.edit {
+        it.remove(AUTO_UPDATE); it.remove(LAST_UPDATE_CHECK); it.remove(LATEST_KNOWN_VERSION); it.remove(LATEST_IN_PLAY_STORE)
     }
     suspend fun setRecentPeriod(v: RecentPeriod) = context.dataStore.edit { it[RECENT_PERIOD] = v.name }
     suspend fun setResumeOldestFirst(v: Boolean) = context.dataStore.edit { it[RESUME_OLDEST] = v }
@@ -105,6 +92,7 @@ class SettingsRepository(private val context: Context) {
         val STYLE = stringPreferencesKey("app_style")
         val IMAGES = booleanPreferencesKey("load_images")
         val IMAGE_MODE = stringPreferencesKey("image_mode")
+        // Van de vroegere updater; alleen nog om op te ruimen (dropUpdaterLeftovers).
         val AUTO_UPDATE = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = androidx.datastore.preferences.core.longPreferencesKey("last_update_check")
         val LATEST_KNOWN_VERSION = androidx.datastore.preferences.core.stringPreferencesKey("latest_known_version")

@@ -22,9 +22,6 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     /** Forum: met cookies, alleen https naar zeilersforum.nl. */
     lateinit var client: OkHttpClient
         private set
-    /** Zonder cookies (updater). */
-    lateinit var plainClient: OkHttpClient
-        private set
     /** Foto's en avatars: http wordt https, alleen forumcookies naar het forum. */
     lateinit var mediaClient: OkHttpClient
         private set
@@ -32,8 +29,6 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     lateinit var forum: ForumRepository
         private set
     lateinit var settings: SettingsRepository
-        private set
-    lateinit var updates: nl.kwillems.zeilersforum.data.UpdateManager
         private set
     lateinit var readingPositions: nl.kwillems.zeilersforum.data.ReadingPositions
         private set
@@ -50,14 +45,13 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         cookies = PersistentCookieJar(this)
-        // Basis zonder cookies (updater); het forum en de media krijgen elk hun eigen variant
+        // Basis zonder cookies; het forum en de media krijgen elk hun eigen variant
         // (veiligheidsreview 3.1.0: H-01, M-03).
         val base = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
             .build()
-        plainClient = base
         // Forum: cookies, en elke stap (ook een doorverwijzing) alleen via https naar zeilersforum.nl.
         // Zo kan een inlog of formulier nooit bij een andere site uitkomen.
         client = base.newBuilder()
@@ -74,7 +68,6 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             .build()
         // Sleutel voor de opgeslagen pagina's; die worden versleuteld bewaard.
         pageKey = nl.kwillems.zeilersforum.data.DataKey(getSharedPreferences("page_key", MODE_PRIVATE), "zeilersforum-pages")
-        appScope.launch { nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { null }.dropLegacy() }
         forum = ForumRepository(
             client, cookies, CredentialStore(this), getSharedPreferences("profile", MODE_PRIVATE),
             nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { pageKey.get() },
@@ -83,8 +76,14 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         readingPositions = nl.kwillems.zeilersforum.data.ReadingPositions(getSharedPreferences("reading", MODE_PRIVATE))
         hiddenTopics = nl.kwillems.zeilersforum.data.HiddenTopics(getSharedPreferences("hidden_topics", MODE_PRIVATE))
         ignoredUsers = nl.kwillems.zeilersforum.data.IgnoredUsers(getSharedPreferences("ignored_users", MODE_PRIVATE))
+        // Resten van vóór 3.1.1 opruimen: onversleutelde pagina's, en de gegevens en downloads van de vroegere updater.
+        appScope.launch {
+            nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { null }.dropLegacy()
+            settings.dropUpdaterLeftovers()
+            // Gedownloade updates van de vroegere updater (tot en met 3.1.0).
+            java.io.File(cacheDir, "updates").deleteRecursively()
+        }
         startRecentPrefetch()
-        updates = nl.kwillems.zeilersforum.data.UpdateManager(this, plainClient, settings)
         if (BuildConfig.DEBUG) {
             // Alleen de testversie: laatst opgehaalde onderwerppagina bewaren (app-privé map).
             val dir = java.io.File(filesDir, "debug").apply { mkdirs() }
