@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   version="1.1"
+   id="svg1"
+   width="329.09332"
+   height="214.66667"
+   viewBox="0 0 329.09332 214.66667"
+   sodipodi:docname="ZF logo ZF.eps"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1">
+    <inkscape:page
+       x="0"
+       y="0"
+       inkscape:label="1"
+       id="page1"
+       width="329.09332"
+       height="214.66667"
+       margin="0"
+       bleed="0" />
+  </sodipodi:namedview>
+  <g
+     id="g1"
+     inkscape:groupmode="layer"
+     inkscape:label="1">
+    <g
+       id="group-R5">
+      <path
+         id="path2"
+         d="m 1234.61,1184.7 h 338.3 L 1207.61,659.504 V 511.602 h 577.4 v 152.3 h -354.2 l 354.2,525.198 v 143.5 h -550.4 v -147.9"
+         style="fill:#4d64b8;fill-opacity:1;fill-rule:evenodd;stroke:none"
+         transform="matrix(0.13333333,0,0,-0.13333333,0,214.66667)" />
+      <path
+         id="path3"
+         d="m 1917.61,511.898 h 183 v 341.403 h 244.7 V 1005.6 h -244.7 v 179.1 h 367.6 v 147.9 h -550.6 V 511.898"
+         style="fill:#4d64b8;fill-opacity:1;fill-rule:evenodd;stroke:none"
+         transform="matrix(0.13333333,0,0,-0.13333333,0,214.66667)" />
+      <path
+         id="path4"
+         d="M 552.309,472.699 C 160.012,1226.2 683.711,1503.4 683.711,1503.4 683.711,1503.4 -249.09,1215 64.4102,71.3008 238.809,317.602 557.211,463.398 552.309,472.699 Z m 454.701,-174.5 c -421.701,808.201 23,1311.801 23,1311.801 0,0 -798.201,-268.1 -253.799,-1189 5.199,-8.699 -515,-199.398 -641.801,-421 417.899,251.102 882.1,290.102 872.6,298.199"
+         style="fill:#4f63b7;fill-opacity:1;fill-rule:evenodd;stroke:none"
+         transform="matrix(0.13333333,0,0,-0.13333333,0,214.66667)" />
+    </g>
+  </g>
+</svg>

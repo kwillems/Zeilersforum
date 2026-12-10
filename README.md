@@ -1,6 +1,6 @@
 # Zeilersforum-app
 
-Android-app voor [zeilersforum.nl](https://zeilersforum.nl). Het is een nieuwe versie (3.x) die de oorspronkelijke app uit 2016–2017 vervangt.
+Android-app voor [zeilersforum.nl](https://zeilersforum.nl). Het is een nieuwe versie (3.x) die de oorspronkelijke app uit 2016–2017 vervangt. Te vinden in de [Google Play Store](https://play.google.com/store/apps/details?id=nl.kwillems.zeilersforum).
 
 De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https://github.com/kwillems/Zeilersforum-iOS).
 
@@ -27,7 +27,8 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Berichten melden aan de moderators: via ⋮ bij een bericht, met een reden en eventueel een toelichting (het meldformulier van het forum; alleen als je bent ingelogd)
 - Fotoviewer met zoomen en vegen
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
-- Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht en verwijderen, met teller voor ongelezen berichten
+- Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht, met teller voor ongelezen berichten
+- Privéberichten verwijderen: naar links vegen, of meerdere tegelijk via **Selecteren** rechtsboven (of lang indrukken) met **Alles selecteren**; altijd met **Ongedaan maken**. Verwijderde berichten staan nog 48 uur in de **Prullenbak** (derde keuze naast Postvak in en Verzonden), vanwaar je ze kunt **terugzetten**. Lezen en definitief verwijderen kan daar niet, net als op de site
 - Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken" (Instellingen → Lezen)
 - Drie stijlen, te kiezen onder Instellingen → Uiterlijk, elk licht, donker of zoals je toestel staat:
   - **Classic**: de huisstijl van zeilersforum.nl, met blauwe kopbalken en het zeillogo, grijze kopjes, onderwerpen met het aantal reacties ervoor en vastgezette onderwerpen in lichtgeel
@@ -40,35 +41,23 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
-- Updates: controleert (desgewenst eens per uur) de releases op GitHub, laat met een oranje stipje op het tandwiel zien dat er een nieuwe versie is, downloadt de nieuwe APK, controleert controlesom en sleutel en installeert hem met een snelheidsprofiel erbij (zie [Snelheid](#snelheid))
+- Updates (alleen de GitHub-versie; de Play-versie wordt door de Play Store bijgewerkt): controleert (desgewenst eens per uur) de releases op GitHub, laat met een oranje stipje op het tandwiel zien dat er een nieuwe versie is, downloadt de nieuwe APK, controleert controlesom en sleutel en installeert hem met een snelheidsprofiel erbij (zie [Snelheid](#snelheid))
 - Snel: pagina's worden één keer ingelezen, de app wordt bij het bijwerken meteen naar machinecode vertaald, en je blijft ingelogd via "onthoud mij" (zie [Snelheid](#snelheid))
 
 ## Installeren
-De app staat niet in de Play Store. Je installeert hem één keer zelf; daarna werkt hij zichzelf bij.
+De app staat in de **Google Play Store**: [Zeilersforum in Google Play](https://play.google.com/store/apps/details?id=nl.kwillems.zeilersforum). Installeer hem daar; de Play Store zorgt ook voor de updates.
 
 Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De app heeft standaard de blauwe kleuren van het forum en wordt donker als je toestel op donker staat; onder Instellingen kies je een andere stijl of altijd licht of donker.
 
-### De eerste keer
-1. Open op je Android-toestel in Chrome de [nieuwste release](https://github.com/kwillems/Zeilersforum/releases/latest) en tik op het bestand `zeilersforum-x.y.z.apk`. Het komt in **Downloads**.
-2. Tik op de melding van de download (of open het bestand in Downloads).
-3. Android meldt dat Chrome geen onbekende apps mag installeren. Tik op **Instellingen**, zet **Toestaan van deze bron** aan en ga terug.
-4. Tik op **Installeren**. Android controleert de app (Play Protect) en installeert hem.
-5. Tik op **Openen**.
-
-Je kunt daarna `zeilersforum-x.y.z.apk` uit Downloads verwijderen, en Chrome de toestemming weer afnemen via **Instellingen → Apps → Speciale app-toegang → Onbekende apps installeren**.
-
 Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naast de nieuwe staan en kun je zelf verwijderen.
 
-### Daarna: bijwerken vanuit de app
-1. Hooguit eens per uur kijkt de app bij het openen of er een nieuwe versie is (uit te zetten bij **Instellingen → Account en app**; daar kun je ook zelf controleren). Is die er, dan staat bovenaan **Nieuwe versie x.y.z** en krijgt het tandwiel een oranje stipje. Tik op de melding.
-2. Tik op **Downloaden**. De app downloadt de nieuwe versie en controleert de controlesom en of hij met dezelfde sleutel is ondertekend.
-3. *Alleen de eerste keer:* tik op **Toestemming geven**, zet **Toestaan van deze bron** aan voor Zeilersforum en ga terug.
-4. Tik op **Installeren** en bevestig bij Android met **Updaten**. De app sluit en wordt bijgewerkt; open hem daarna weer. Instellingen en inlog blijven bewaard. (Tot en met versie 3.0.13 kreeg je na het bijwerken de knop **Openen**.)
+### Overstappen van de GitHub-versie
+Tot en met 3.0.20 werd de app als APK via [Releases](https://github.com/kwillems/Zeilersforum/releases) verspreid en werkte hij zichzelf bij. Sinds 3.1.0 staat hij in de Play Store en staat in de notities van de nieuwste release `[playstore]` (zonder APK).
 
-## Bijwerken
-Nieuwe versies installeer je via **Instellingen → Account en app** in de app, of door de nieuwste APK van [Releases](https://github.com/kwillems/Zeilersforum/releases/latest) te openen.
+- **Met 3.0.20** krijg je in de app de melding **De app staat nu in de Play Store**, met de knop **Openen in de Play Store**. Kies daar **Bijwerken**. Zie je de melding nog niet, controleer dan zelf bij **Instellingen → Account en app**.
+- **Met een oudere versie** open je de [pagina in de Play Store](https://play.google.com/store/apps/details?id=nl.kwillems.zeilersforum) en kies je **Bijwerken**.
 
-Staat in de notities van de nieuwste release `[playstore]`, dan biedt de app (vanaf 3.0.20) geen download aan maar verwijst hij naar de Google Play Store: **De app staat nu in de Play Store**, met de knop **Openen in de Play Store**. Het is dezelfde app (zelfde pakketnaam en sleutel), dus je kiest daar **Bijwerken** en houdt je instellingen en inlog.
+Het is dezelfde app (zelfde pakketnaam en sleutel), dus je inlog en je instellingen blijven bewaard. Ziet de Play Store er vreemd uit (bijvoorbeeld een oude bètaversie), wis dan de cache van de Play Store: **Instellingen → Apps → Google Play Store → Opslag → Cache wissen**.
 
 **Let op bij een ander standaardicoon:** het standaardicoon is "Klassiek" (witte zeilen op blauw, net als in de Play Store); tot en met versie 3.0.19 was dat "Ballon". Heb je nooit zelf een icoon gekozen, dan krijg je na de update Klassiek. Op sommige toestellen haalt Android daarbij de snelkoppeling van de app van het startscherm weg. Zet de app dan opnieuw op je startscherm vanuit de app-lijst. Hetzelfde kan gebeuren als je later een ander icoon kiest. Koos je zelf een icoon, ook Ballon, dan houd je dat.
 
