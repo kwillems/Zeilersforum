@@ -3,6 +3,7 @@ package nl.kwillems.zeilersforum.ui.screens
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,11 +106,88 @@ data class PmListState(
     val error: String? = null,
 )
 
-class PmListViewModel(private val app: ZfApp) : ViewModel() {
+/** Tekst bij verwijderen: zo werkt de prullenbak van uddeIM op de site. */
+const val PM_TRASH_NOTE = "Ze gaan naar de prullenbak op de site en worden daar na 48 uur definitief verwijderd."
+
+class PmListViewModel(val app: ZfApp) : ViewModel() {
     private val _state = MutableStateFlow(PmListState())
     val state: StateFlow<PmListState> = _state
     val ignoredUsers get() = app.ignoredUsers
     private var job: Job? = null
+
+    /**
+     * Berichten die je net hebt verwijderd, als "box:id". Ze verdwijnen meteen uit de lijst; pas na een paar
+     * seconden (tijd voor "Ongedaan maken") gaat het verwijderen echt naar het forum.
+     */
+    private val _pending = MutableStateFlow<Set<String>>(emptySet())
+    val pending: StateFlow<Set<String>> = _pending
+    private var pendingBatch: List<Pair<String, PmBox>> = emptyList()
+    private var pendingJob: Job? = null
+
+    fun scheduleDelete(ids: List<String>, box: PmBox) {
+        if (ids.isEmpty()) return
+        commitPending() // een vorige verwijdering niet laten wachten
+        val batch = ids.map { it to box }
+        pendingBatch = batch
+        _pending.update { it + batch.map { (id, b) -> key(id, b) } }
+        pendingJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(UNDO_MILLIS)
+            commit(batch)
+        }
+    }
+
+    /** "Ongedaan maken": de laatst verwijderde berichten terug in de lijst, er gaat niets naar het forum. */
+    fun undoDelete() {
+        pendingJob?.cancel(); pendingJob = null
+        val batch = pendingBatch; pendingBatch = emptyList()
+        _pending.update { it - batch.map { (id, b) -> key(id, b) }.toSet() }
+    }
+
+    private fun commitPending() {
+        val batch = pendingBatch
+        if (batch.isEmpty()) return
+        pendingJob?.cancel(); pendingJob = null
+        viewModelScope.launch { commit(batch) }
+    }
+
+    private suspend fun commit(batch: List<Pair<String, PmBox>>) {
+        if (pendingBatch == batch) pendingBatch = emptyList()
+        var failed: Throwable? = null
+        for ((id, b) in batch) {
+            runCatching { app.forum.pmDelete(id, b) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                failed = it
+            }
+        }
+        // Ververs de lijst (ook het aantal ongelezen) en laat de berichten daarna los.
+        runCatching { app.forum.pmList(_state.value.box, 1) }.onSuccess { p ->
+            _state.update { it.copy(items = p.items, page = p.page, totalPages = p.totalPages) }
+        }
+        _pending.update { it - batch.map { (id, b) -> key(id, b) }.toSet() }
+        failed?.let { e -> _state.update { it.copy(error = "Verwijderen is niet gelukt: " + e.friendly()) } }
+    }
+
+    override fun onCleared() {
+        // Scherm weg voordat de tijd om was: toch verwijderen, op de achtergrond van de app.
+        val batch = pendingBatch
+        if (batch.isNotEmpty()) app.appScope.launch { batch.forEach { (id, b) -> runCatching { app.forum.pmDelete(id, b) } } }
+        super.onCleared()
+    }
+
+    /** Meerdere berichten selecteren: aan via "Selecteren" rechtsboven of door lang indrukken. */
+    val selectMode = MutableStateFlow(false)
+    val selected = MutableStateFlow<Set<String>>(emptySet())
+    fun startSelecting() { selectMode.value = true }
+    fun stopSelecting() { selectMode.value = false; selected.value = emptySet() }
+    fun toggle(id: String) {
+        selectMode.value = true
+        selected.update { if (id in it) it - id else it + id }
+    }
+
+    companion object {
+        const val UNDO_MILLIS = 5_000L
+        fun key(id: String, box: PmBox) = "${box.name}:$id"
+    }
 
     fun setBox(box: PmBox) {
         if (box == _state.value.box && _state.value.page > 0) return
@@ -165,12 +243,49 @@ fun PmListContent(
     val state by vm.state.collectAsStateWithLifecycle()
     // Postvak in: berichten van leden die je negeert weglaten.
     val ignored by vm.ignoredUsers.items.collectAsStateWithLifecycle()
-    val shown = remember(state.items, state.box, ignored) {
-        if (state.box != PmBox.INBOX || ignored.isEmpty()) state.items
+    // Net verwijderd (wacht nog op "Ongedaan maken"): niet tonen.
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    val shown = remember(state.items, state.box, ignored, pending) {
+        val visible = if (pending.isEmpty()) state.items
+        else state.items.filter { PmListViewModel.key(it.id, state.box) !in pending }
+        if (state.box != PmBox.INBOX || ignored.isEmpty()) visible
         else nl.kwillems.zeilersforum.data.IgnoredUsers.keys(ignored).let { keys ->
-            state.items.filter { nl.kwillems.zeilersforum.data.IgnoredUsers.key(it.partner) !in keys }
+            visible.filter { nl.kwillems.zeilersforum.data.IgnoredUsers.key(it.partner) !in keys }
         }
     }
+    // Meerdere berichten selecteren (lang indrukken): de ids die zijn aangevinkt.
+    val selected by vm.selected.collectAsStateWithLifecycle()
+    val selectMode by vm.selectMode.collectAsStateWithLifecycle()
+    val selecting = selectMode || selected.isNotEmpty()
+    LaunchedEffect(state.box) { vm.stopSelecting() }
+    var confirmBulk by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val delete: (List<String>, PmBox) -> Unit = { ids, box ->
+        vm.scheduleDelete(ids, box)
+        vm.stopSelecting()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar(
+                if (ids.size == 1) "Bericht verwijderd" else "${ids.size} berichten verwijderd",
+                actionLabel = "Ongedaan maken", duration = androidx.compose.material3.SnackbarDuration.Short,
+            )
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undoDelete()
+        }
+    }
+    // Verwijderd in het geopende bericht: hier afhandelen, met "Ongedaan maken".
+    val app = vm.app
+    val request by app.pmDeleteRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        app.pmDeleteRequest.value = null
+        delete(listOf(r.first), r.second)
+    }
+    LaunchedEffect(state.error) {
+        val e = state.error
+        if (e != null && e.startsWith("Verwijderen")) snackbar.showSnackbar(e)
+    }
+    androidx.activity.compose.BackHandler(enabled = selecting) { vm.stopSelecting() }
     val listState = rememberLazyListState()
     // Bij terugkeren (na lezen, beantwoorden of verwijderen) de lijst stil verversen.
     LifecycleResumeEffect(Unit) {
@@ -183,14 +298,31 @@ fun PmListContent(
     }
     LaunchedEffect(nearEnd, state.items.size) { if (nearEnd) vm.loadMore() }
 
-    Column(modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            listOf(PmBox.INBOX to "Postvak in", PmBox.OUTBOX to "Verzonden").forEachIndexed { i, (box, label) ->
-                SegmentedButton(
-                    selected = state.box == box,
-                    onClick = { vm.setBox(box) },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(label) }
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        if (selecting) {
+            // Selectiebalk: hoeveel geselecteerd, alles selecteren, verwijderen.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { vm.stopSelecting() }) { Icon(Icons.Filled.Close, "Stoppen met selecteren") }
+                Text("${selected.size} geselecteerd", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                val all = shown.isNotEmpty() && selected.size == shown.size
+                TextButton(onClick = { vm.selected.value = if (all) emptySet() else shown.map { it.id }.toSet() }) {
+                    Text(if (all) "Niets selecteren" else "Alles selecteren")
+                }
+                IconButton(onClick = { confirmBulk = true }, enabled = selected.isNotEmpty()) { Icon(Icons.Filled.Delete, "Verwijderen") }
+            }
+        } else {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                listOf(PmBox.INBOX to "Postvak in", PmBox.OUTBOX to "Verzonden").forEachIndexed { i, (box, label) ->
+                    SegmentedButton(
+                        selected = state.box == box,
+                        onClick = { vm.setBox(box) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label) }
+                }
             }
         }
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
@@ -210,7 +342,32 @@ fun PmListContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(shown, key = { it.id }) { m -> PmRow(m, state.box, onClick = { onOpen(m, state.box) }) }
+                    items(shown, key = { it.id }) { m ->
+                        val isSelected = m.id in selected
+                        val toggle = { vm.toggle(m.id) }
+                        // Naar links vegen = verwijderen (met "Ongedaan maken"); niet tijdens het selecteren.
+                        val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState()
+                        androidx.compose.material3.SwipeToDismissBox(
+                            state = swipe,
+                            enableDismissFromStartToEnd = false,
+                            gesturesEnabled = !selecting,
+                            onDismiss = { delete(listOf(m.id), state.box) },
+                            backgroundContent = {
+                                Box(
+                                    Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+                                        .background(MaterialTheme.colorScheme.errorContainer)
+                                        .padding(horizontal = 20.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) { Icon(Icons.Filled.Delete, "Verwijderen", tint = MaterialTheme.colorScheme.onErrorContainer) }
+                            },
+                        ) {
+                            PmRow(
+                                m, state.box, selecting = selecting, selected = isSelected,
+                                onClick = { if (selecting) toggle() else onOpen(m, state.box) },
+                                onLongClick = { toggle() },
+                            )
+                        }
+                    }
                     if (state.loading) item {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                     }
@@ -221,14 +378,38 @@ fun PmListContent(
             }
         }
     }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+    }
+
+    if (confirmBulk) AlertDialog(
+        onDismissRequest = { confirmBulk = false },
+        title = { Text(if (selected.size == 1) "Bericht verwijderen?" else "${selected.size} berichten verwijderen?") },
+        text = { Text(PM_TRASH_NOTE) },
+        confirmButton = { TextButton(onClick = { confirmBulk = false; delete(selected.toList(), state.box) }) { Text("Verwijderen") } },
+        dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Annuleren") } },
+    )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PmRow(m: PmSummary, box: PmBox, onClick: () -> Unit) {
+private fun PmRow(
+    m: PmSummary,
+    box: PmBox,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+) {
     val bold = box == PmBox.INBOX && m.unread
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    ElevatedCard(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Selecteren"),
+        colors = if (selected) androidx.compose.material3.CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ) else androidx.compose.material3.CardDefaults.elevatedCardColors(),
+    ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(if (bold) MaterialTheme.colorScheme.primary else Color.Transparent))
+            if (selecting) Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(end = 4.dp))
+            else Box(Modifier.size(10.dp).clip(CircleShape).background(if (bold) MaterialTheme.colorScheme.primary else Color.Transparent))
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -297,12 +478,10 @@ class PmViewModel(private val app: ZfApp, private val id: String, val box: PmBox
         }
     }
 
+    /** Terug naar de lijst; die verwijdert het bericht, met "Ongedaan maken" (zoals bij vegen). */
     fun delete() {
-        viewModelScope.launch {
-            runCatching { app.forum.pmDelete(id, box) }
-                .onSuccess { _state.update { it.copy(deleted = true) } }
-                .onFailure { e -> _state.update { it.copy(info = e.friendly()) } }
-        }
+        app.pmDeleteRequest.value = id to box
+        _state.update { it.copy(deleted = true) }
     }
 
     fun clearInfo() = _state.update { it.copy(info = null) }
@@ -399,7 +578,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Bericht verwijderen?") },
-        text = { Text(if (vm.box == PmBox.INBOX) "Het bericht gaat naar de prullenbak op de site." else "Het bericht wordt uit je verzonden berichten verwijderd.") },
+        text = { Text("Het bericht gaat naar de prullenbak op de site en wordt daar na 48 uur definitief verwijderd.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text("Verwijderen") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuleren") } },
     )

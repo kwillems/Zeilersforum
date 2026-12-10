@@ -65,7 +65,14 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    /**
+     * Privébericht dat in het geopende bericht is verwijderd. De lijst (PmListContent) neemt het over, met
+     * "Ongedaan maken", net als bij vegen.
+     */
+    val pmDeleteRequest = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, nl.kwillems.zeilersforum.data.PmBox>?>(null)
+
+    /** Voor werk dat een scherm mag overleven (vooruit ophalen, een verwijdering afmaken). */
+    val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     /**
      * Haalt de Recente discussies al op terwijl het scherm nog wordt opgebouwd; ingelogd kost
      * die pagina het forum zo'n seconde. De lijst pakt het resultaat op (zie data/Prefetched.kt).

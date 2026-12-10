@@ -243,8 +243,19 @@ fun HomeScreen(
                 val searchVm = viewModel(key = "search") { SearchViewModel(app) }
                 SearchContent(searchVm, onOpen = { r -> onOpenTopic(r.url, r.title, null, 0) }, modifier = mod)
             }
-            Tab.MESSAGES -> TabScaffold(
-                "Privéberichten", actions,
+            Tab.MESSAGES -> {
+                val pmVm = viewModel(key = "pm") { PmListViewModel(app) }
+                val pmSelecting by pmVm.selectMode.collectAsStateWithLifecycle()
+                val pmState by pmVm.state.collectAsStateWithLifecycle()
+                TabScaffold(
+                "Privéberichten",
+                // Rechtsboven "Selecteren", zoals "Selecteer" op de iPhone en iPad; lang indrukken kan ook.
+                actions = {
+                    actions()
+                    if (loggedIn && !pmSelecting && pmState.items.isNotEmpty()) TextButton(onClick = { pmVm.startSelecting() }) {
+                        Text("Selecteren", color = nl.kwillems.zeilersforum.ui.zf.onBar)
+                    }
+                },
                 fab = {
                     if (loggedIn) ExtendedFloatingActionButton(
                         onClick = onComposeMessage,
@@ -253,8 +264,8 @@ fun HomeScreen(
                     )
                 },
             ) { mod ->
-                val pmVm = viewModel(key = "pm") { PmListViewModel(app) }
                 PmListContent(pmVm, loggedIn, onOpen = onOpenMessage, onLogin = onLogin, modifier = mod)
+            }
             }
             Tab.MINE -> TabScaffold("Mijn onderwerpen", actions) { mod ->
                 MyTopicsContent(app, loggedIn, openTopic, onLogin, mod)
