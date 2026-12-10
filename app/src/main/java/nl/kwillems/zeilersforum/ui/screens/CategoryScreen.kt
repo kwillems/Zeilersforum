@@ -59,7 +59,7 @@ fun CategoryScreen(
                 title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") } },
                 actions = {
-                    IconButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) {
+                    IconButton(onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, url) }) {
                         Icon(Icons.Filled.OpenInBrowser, "Openen in browser")
                     }
                 },

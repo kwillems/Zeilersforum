@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import nl.kwillems.zeilersforum.data.ForumUrls
+import nl.kwillems.zeilersforum.data.isSafeLink
 import androidx.core.net.toUri
 
 /**
@@ -20,9 +22,23 @@ object ForumLinks {
     /** Achter een link die een pagina buiten de app opent; met een harde spatie, zodat het pijltje niet alleen op een regel komt. */
     const val OUT = " ↗"
 
-    /** Opent een pagina in de browser. */
-    fun open(ctx: Context, url: String) {
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    /**
+     * Soorten adressen die de app mag openen. Een link in een bericht kan ook `intent:`, `tel:` of de
+     * eigen link van een andere app zijn; die worden geweigerd (veiligheidsreview, N-01).
+     */
+    fun isSafe(url: String): Boolean = ForumUrls.isSafeLink(url)
+
+    /** Opent een pagina in de browser (of, bij een forumlink, in de app zelf). Andere soorten adressen niet. */
+    fun open(ctx: Context, url: String): Boolean {
+        if (!isSafe(url)) return false
+        return runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+        }.isSuccess
+    }
+
+    /** Voor links in tekst (Compose): dezelfde regel als [open]. */
+    class SafeUriHandler(private val ctx: Context) : androidx.compose.ui.platform.UriHandler {
+        override fun openUri(uri: String) { open(ctx, uri) }
     }
 
     /**

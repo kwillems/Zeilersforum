@@ -51,7 +51,7 @@ fun ImageViewerScreen(images: List<String>, startIndex: Int, onBack: () -> Unit)
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug", tint = Color.White) } },
             actions = {
                 IconButton(onClick = {
-                    images.getOrNull(pager.currentPage)?.let { ctx.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) }
+                    images.getOrNull(pager.currentPage)?.let { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, it) }
                 }) { Icon(Icons.Filled.OpenInBrowser, "Openen in browser", tint = Color.White) }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black.copy(alpha = 0.4f)),

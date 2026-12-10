@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="credentials.xml" />
     <exclude domain="sharedpref" path="cookies.xml" />
+    <exclude domain="sharedpref" path="page_key.xml" />
 </full-backup-content>

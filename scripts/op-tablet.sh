@@ -9,10 +9,10 @@ ADB=~/Library/Android/sdk/platform-tools/adb
 
 if [[ "$1" == "--test" ]]; then
   # Bouwsoort "proef": een releaseversie met de pakketnaam en sleutel van de debugversie.
-  ./gradlew -q assembleGithubProef
+  ./gradlew -q assemblePlayProef
   tmp=$(mktemp -d)
-  cp app/build/outputs/apk/github/proef/app-github-proef.apk "$tmp/base.apk"
-  dm=$(ls app/build/outputs/apk/github/proef/baselineProfiles/0/*.dm 2>/dev/null | head -1)
+  cp app/build/outputs/apk/play/proef/app-play-proef.apk "$tmp/base.apk"
+  dm=$(ls app/build/outputs/apk/play/proef/baselineProfiles/0/*.dm 2>/dev/null | head -1)
   if [[ -n "$dm" ]]; then
     cp "$dm" "$tmp/base.dm"
     $ADB install-multiple -r "$tmp/base.apk" "$tmp/base.dm"
@@ -24,11 +24,11 @@ if [[ "$1" == "--test" ]]; then
   exit
 fi
 
-./gradlew -q assembleGithubRelease
+./gradlew -q assemblePlayRelease
 # Het profiel (.dm) moet precies zo heten als de APK, anders slaat Android het over.
 tmp=$(mktemp -d)
-cp app/build/outputs/apk/github/release/app-github-release.apk "$tmp/base.apk"
-cp app/build/outputs/apk/github/release/baselineProfiles/0/app-github-release.dm "$tmp/base.dm"
+cp app/build/outputs/apk/play/release/app-play-release.apk "$tmp/base.apk"
+cp app/build/outputs/apk/play/release/baselineProfiles/0/app-play-release.dm "$tmp/base.dm"
 $ADB install-multiple -r "$tmp/base.apk" "$tmp/base.dm"
 rm -rf "$tmp"
 $ADB shell dumpsys package nl.kwillems.zeilersforum | grep -m1 "arm64: \[status"

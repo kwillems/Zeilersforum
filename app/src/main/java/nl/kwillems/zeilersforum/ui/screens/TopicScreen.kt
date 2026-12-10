@@ -364,7 +364,7 @@ fun TopicScreen(
                             DropdownMenuItem(
                                 text = { Text("Openen in browser") },
                                 leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) },
-                                onClick = { menu = false; ctx.startActivity(Intent(Intent.ACTION_VIEW, vm.webUrl.toUri())) },
+                                onClick = { menu = false; nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, vm.webUrl) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Delen") },
@@ -755,7 +755,7 @@ private fun PostCard(
                             )
                         } else {
                             AssistChip(
-                                onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, a.url.toUri())) },
+                                onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, a.url) },
                                 label = { Text(a.name, maxLines = 1) },
                             )
                         }

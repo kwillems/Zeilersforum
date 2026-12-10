@@ -1,0 +1,8 @@
+# Houdt de vastgezette GitHub-acties bij. Bibliotheken van de app zelf: alleen meldingen bij een lek
+# (de controlesommen in gradle/verification-metadata.xml moeten bij een update mee veranderen).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

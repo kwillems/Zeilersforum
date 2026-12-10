@@ -572,7 +572,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") } },
                 actions = {
                     state.message?.partnerUrl?.let { url ->
-                        IconButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.Filled.Person, "Profiel") }
+                        IconButton(onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, url) }) { Icon(Icons.Filled.Person, "Profiel") }
                     }
                     if (state.message != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Verwijderen") }
                 },

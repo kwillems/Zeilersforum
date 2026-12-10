@@ -24,13 +24,8 @@ android {
         targetSdk = 37
         versionCode = 321
         versionName = "3.1.0"
-        // Alleen om het updatemechanisme te testen: ./gradlew assembleRelease -PtestVersion=3.0.1
-        (project.findProperty("testVersion") as String?)?.let { versionName = it; versionCode = 1 }
-        // Waar de app naar nieuwe versies kijkt. Alleen om het updatemechanisme te testen te vervangen door
-        // een eigen adres met hetzelfde soort antwoord: -PupdateFeed=http://192.168.1.10:8765/latest.json
-        val updateFeed = project.findProperty("updateFeed") as String?
-            ?: "https://api.github.com/repos/kwillems/Zeilersforum/releases/latest"
-        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
+        // Geen eigen updater meer (veiligheidsreview, N-03): de Play Store werkt de app bij.
+        buildConfigField("boolean", "UPDATES", "false")
     }
 
     signingConfigs {
@@ -52,20 +47,20 @@ android {
         }
     }
 
-    // github: de APK's op GitHub, met de eigen updater. play: de Google Play Store, zonder updater (Google werkt bij)
-    // en zonder toestemming om apps te installeren. Zelfde pakketnaam en versienummer.
+    // Alleen nog de Play-versie (veiligheidsreview, N-03). De GitHub-versie met eigen updater is opgeheven;
+    // de releases op GitHub verwijzen naar de Play Store. Ondertekening: de uploadsleutel als scripts/maak-play.sh
+    // het wachtwoord doorgeeft, anders de eigen release-sleutel (dezelfde die Google gebruikt, zodat een versie van
+    // scripts/op-tablet.sh over de Play-versie heen past).
     flavorDimensions += "winkel"
     productFlavors {
-        create("github") {
-            dimension = "winkel"
-            isDefault = true
-            buildConfigField("boolean", "UPDATES", "true")
-            if (signingProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
-        }
         create("play") {
             dimension = "winkel"
-            buildConfigField("boolean", "UPDATES", "false")
-            if (System.getenv("ZF_UPLOAD_PASSWORD") != null) signingConfig = signingConfigs.getByName("upload")
+            isDefault = true
+            signingConfig = when {
+                System.getenv("ZF_UPLOAD_PASSWORD") != null -> signingConfigs.getByName("upload")
+                signingProps.isNotEmpty() -> signingConfigs.getByName("release")
+                else -> null
+            }
         }
     }
 
@@ -134,4 +129,14 @@ dependencies {
 tasks.withType<Test>().configureEach {
     System.getenv("ZF_FIXTURES")?.let { environment("ZF_FIXTURES", it) }
     System.getenv("ZF_USER")?.let { environment("ZF_USER", it) }
+}
+
+// Een releaseversie zonder sleutel bouwen faalt meteen, in plaats van stilletjes een onondertekende app op te
+// leveren (veiligheidsreview, L-02).
+val releaseSigned = System.getenv("ZF_UPLOAD_PASSWORD") != null || signingProps.isNotEmpty()
+tasks.configureEach {
+    if (!releaseSigned && name in setOf("assemblePlayRelease", "bundlePlayRelease", "packagePlayRelease")) {
+        val msg = "Geen ondertekening: zet signing/keystore.properties neer of gebruik scripts/maak-play.sh."
+        doFirst { throw GradleException(msg) }
+    }
 }

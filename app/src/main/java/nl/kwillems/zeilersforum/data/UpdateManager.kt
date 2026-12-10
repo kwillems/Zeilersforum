@@ -11,9 +11,9 @@ import nl.kwillems.zeilersforum.BuildConfig
 import okhttp3.OkHttpClient
 
 /**
- * Play-versie: geen eigen updater. De Google Play Store werkt de app bij; deze app zoekt, downloadt en
- * installeert zelf niets. Zelfde vorm als de updater van de GitHub-versie (src/github), zodat de rest van de
- * app voor beide versies hetzelfde is.
+ * Geen eigen updater: de Google Play Store werkt de app bij; deze app zoekt, downloadt en installeert zelf
+ * niets. De GitHub-versie met eigen updater is opgeheven (veiligheidsreview, N-03); deze lege vorm houdt de
+ * rest van de app (instellingen, beginscherm) ongewijzigd.
  */
 @Suppress("UNUSED_PARAMETER")
 class UpdateManager(context: Context, client: OkHttpClient, settings: SettingsRepository) {

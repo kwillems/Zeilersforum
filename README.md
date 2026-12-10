@@ -41,7 +41,7 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
-- Updates (alleen de GitHub-versie; de Play-versie wordt door de Play Store bijgewerkt): controleert (desgewenst eens per uur) de releases op GitHub, laat met een oranje stipje op het tandwiel zien dat er een nieuwe versie is, downloadt de nieuwe APK, controleert controlesom en sleutel en installeert hem met een snelheidsprofiel erbij (zie [Snelheid](#snelheid))
+- Updates via de Google Play Store; de app zoekt, downloadt en installeert zelf niets
 - Snel: pagina's worden één keer ingelezen, de app wordt bij het bijwerken meteen naar machinecode vertaald, en je blijft ingelogd via "onthoud mij" (zie [Snelheid](#snelheid))
 
 ## Installeren
@@ -52,7 +52,7 @@ Je hebt een Android-telefoon of -tablet nodig met **Android 8 of nieuwer**. De a
 Heb je nog de oude app (2.x)? Die heeft een andere pakketnaam, blijft gewoon naast de nieuwe staan en kun je zelf verwijderen.
 
 ### Overstappen van de GitHub-versie
-Tot en met 3.0.20 werd de app als APK via [Releases](https://github.com/kwillems/Zeilersforum/releases) verspreid en werkte hij zichzelf bij. Sinds 3.1.0 staat hij in de Play Store en staat in de notities van de nieuwste release `[playstore]` (zonder APK).
+Tot en met 3.0.20 werd de app als APK via [Releases](https://github.com/kwillems/Zeilersforum/releases) verspreid en werkte hij zichzelf bij. Sinds 3.1.0 staat hij in de Play Store en staat in de notities van de nieuwste release `[playstore]` (zonder APK). Sinds 3.1.1 is er alleen nog de Play-versie: de eigen updater is uit de app gehaald.
 
 - **Met 3.0.20** krijg je in de app de melding **De app staat nu in de Play Store**, met de knop **Openen in de Play Store**. Kies daar **Bijwerken**. Zie je de melding nog niet, controleer dan zelf bij **Instellingen → Account en app**.
 - **Met een oudere versie** open je de [pagina in de Play Store](https://play.google.com/store/apps/details?id=nl.kwillems.zeilersforum) en kies je **Bijwerken**.
@@ -65,7 +65,7 @@ Het is dezelfde app (zelfde pakketnaam en sleutel), dus je inlog en je instellin
 Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo weinig mogelijk bij op te tellen.
 - **Eén keer inlezen.** Elke opgehaalde pagina wordt één keer ingelezen (op de achtergrond); daaruit komen de inhoud, of je ingelogd bent, het aantal ongelezen privéberichten en je avatar. Of een pagina ingelogd terugkwam, ziet de app direct aan de tekst.
 - **Snelle links.** Volledige adressen maken uit de links op een pagina gebeurt zonder Jsoups `absUrl()`, dat op Android zo'n 0,6 ms per link kost (een pagina heeft er honderden).
-- **Vooraf vertaald.** `app/src/main/baseline-prof.txt` noemt de code die Android meteen naar machinecode moet vertalen (de app, jsoup, OkHttp, Coil, coroutines). Bij het bouwen maakt Android Gradle daar ook `.dm`-bestanden (dex metadata) van. Die staan bij elke release (`…_api31.dm` voor Android 12+, `…_api28.dm` voor Android 9-11), en de updater installeert ze met de APK mee: dan vertaalt Android de app direct bij het bijwerken, in plaats van pas tijdens het nachtelijk onderhoud. Op een tablet maakt dat het inlezen van een pagina 5 à 10 keer sneller. Een kapot of ontbrekend profiel hindert de update niet.
+- **Vooraf vertaald.** `app/src/main/baseline-prof.txt` noemt de code die Android meteen naar machinecode moet vertalen (de app, jsoup, OkHttp, Coil, coroutines). Bij het bouwen maakt Android Gradle daar ook `.dm`-bestanden (dex metadata) van. Die zitten in de bundel voor de Play Store, die ze meelevert: dan vertaalt Android de app direct bij het bijwerken, in plaats van pas tijdens het nachtelijk onderhoud. Op een tablet maakt dat het inlezen van een pagina 5 à 10 keer sneller.
 - **Ingelogd blijven.** Is je sessie bij de site verlopen, dan logt de site je bij het volgende verzoek zelf weer in met het "onthoud mij"-cookie. Krijgt de site twee verzoeken tegelijk met hetzelfde cookie, dan wist ze uit voorzorg alle onthoud-cookies van je account (ook die van je browser). Daarom gaat na een stilte eerst één verzoek alleen. Moet de app toch met je wachtwoord inloggen, dan stuurt de site je meteen door naar de pagina die je wilde zien.
 - **Vooruit ophalen.** Recent wordt al opgehaald terwijl de app opstart; een onderwerp of privébericht zodra je erop tikt, een categorie al zodra je hem aanraakt (niet eerder: het forum markeert wat je ophaalt als gelezen). De laatst bekeken pagina's worden bewaard en meteen getoond terwijl de nieuwe versie binnenkomt.
 
@@ -76,22 +76,26 @@ Het forum doet er per pagina 0,3 à 0,6 seconde over; de app probeert daar zo we
 
 Vereist: JDK 21 en de Android SDK (platform `android-37.2`).
 
-Er zijn twee varianten met dezelfde pakketnaam: **github** (de APK's op GitHub, met de eigen updater) en **play** (de Google Play Store, zonder updater en zonder toestemming om apps te installeren; de Play Store werkt hem bij). De updater staat in `app/src/github/`, een lege vervanger in `app/src/play/`.
+Er is één variant, **play**: de Google Play Store werkt de app bij. Tot en met 3.1.0 was er ook een GitHub-variant met eigen updater; die is in de veiligheidsronde van december 2026 opgeheven (de app heeft geen toestemming meer om apps te installeren).
 
 ```bash
-./gradlew assembleGithubDebug      # testversie (nl.kwillems.zeilersforum.debug, naast de echte app)
-./gradlew assembleGithubRelease    # GitHub-versie in app/build/outputs/apk/github/release/
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # tests van beide varianten
-./gradlew assembleGithubRelease -PtestVersion=3.0.1   # om het updatemechanisme te testen
-./gradlew assembleGithubRelease -PupdateFeed=http://127.0.0.1:8765/latest.json   # updates van een eigen testadres halen
+./gradlew assemblePlayDebug        # testversie (nl.kwillems.zeilersforum.debug, naast de echte app)
+./gradlew assemblePlayRelease      # releaseversie, ondertekend met de eigen sleutel (signing/keystore.properties)
+./gradlew testPlayDebugUnitTest    # tests
 scripts/maak-play.sh               # Play-versie als .aab in releases/, ondertekend met de uploadsleutel
+```
+
+Een releaseversie zonder sleutel bouwen faalt meteen. Gradle controleert alle gedownloade onderdelen aan de controlesommen in `gradle/verification-metadata.xml`; na het toevoegen of bijwerken van een bibliotheek moet dat bestand vernieuwd worden:
+
+```bash
+./gradlew --write-verification-metadata sha256 --no-configuration-cache assemblePlayProef bundlePlayRelease testPlayDebugUnitTest lintPlayDebug
 ```
 
 De huidige code als echte app (vooraf vertaald, met snelheidsprofiel) op een aangesloten toestel zetten, met behoud van instellingen en inlog: `scripts/op-tablet.sh`. Met `--test` komt de testversie ernaast.
 
-Bij een GitHub-release horen drie bestanden: de APK en de twee snelheidsprofielen uit `app/build/outputs/apk/github/release/baselineProfiles/` (`0/app-github-release.dm` → `zeilersforum-x.y.z_api31.dm`, `1/app-github-release.dm` → `zeilersforum-x.y.z_api28.dm`). Ze moeten uit dezelfde build komen als de APK.
+Bij elke push draaien op GitHub de tests, lint en een controle op het manifest (`.github/workflows/tests.yml`).
 
-Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsleutel (`signing/zeilersforum-upload.jks`; het wachtwoord staat niet op schijf) en controleert de ondertekening. Google ondertekent de app daarna met dezelfde sleutel als de GitHub-versies, zodat de Play-versie een gewone update is. Het snelheidsprofiel zit in de bundel; de Play Store levert het zelf mee.
+Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsleutel (`signing/zeilersforum-upload.jks`; het wachtwoord staat niet op schijf) en controleert de ondertekening. Google ondertekent de app daarna met dezelfde sleutel als de vroegere GitHub-versies, zodat de Play-versie daar een gewone update van is. Het snelheidsprofiel zit in de bundel; de Play Store levert het zelf mee.
 
 ## Code
 | Bestand | Inhoud |
@@ -102,7 +106,7 @@ Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsl
 | `data/ForumText.kt` | Tekst klaarmaken voor het forum: emoji naar smileys, of weglaten wat de database niet kan opslaan |
 | `data/IgnoredUsers.kt` | Leden die je negeert (alleen op het toestel) |
 | `data/CredentialStore.kt` | Versleutelde opslag van gebruikersnaam en wachtwoord |
-| `data/UpdateManager.kt` | Nieuwe versies zoeken, downloaden, controleren en installeren (met snelheidsprofiel) |
+| `data/UpdateManager.kt` | Lege vervanger van de vroegere updater (de Play Store werkt de app bij) |
 | `ui/screens/*` | De schermen |
 
 Verandert de website, dan hoeft meestal alleen `ForumParser.kt` aangepast te worden.

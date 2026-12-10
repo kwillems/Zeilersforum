@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 
-/** De veiligheidsregels uit de review van 3.1.0 (H-01, M-01, M-04): ze moeten blijven gelden. */
+/** De veiligheidsregels uit de review van 3.1.0 (H-01, M-01, M-03, M-04, N-01, extra): ze moeten blijven gelden. */
 class SecurityRulesTest {
 
     @Test fun onlyTheForumOverHttps() {
@@ -65,5 +65,55 @@ class SecurityRulesTest {
         // Een "oneindige" bron wordt niet helemaal gelezen.
         val endless = object : java.io.InputStream() { override fun read() = 0; override fun read(b: ByteArray, off: Int, len: Int) = len }
         assertNull(readAtMost(endless, 10_000_000))
+    }
+
+    @Test fun onlySafeLinksAreOpened() {
+        // Gelijk aan zfcheck "Veiligheid: links en thuisnetwerk" in de iOS-app.
+        for (ok in listOf("https://example.com/a", "HTTP://example.com", "mailto:app@zeilersforum.nl")) assertTrue(ok, ForumUrls.isSafeLink(ok))
+        for (bad in listOf(
+            "intent://scan/#Intent;scheme=zxing;package=com.example;end", "tel:0612345678", "sms:0612345678",
+            "javascript:alert(1)", "file:///data/data/x", "content://x/y", "market://details?id=x", "whatsapp://send", "", "geen-link",
+        )) assertFalse(bad, ForumUrls.isSafeLink(bad))
+    }
+
+    @Test fun noMediaFromTheHomeNetwork() {
+        for (ip in listOf(
+            "127.0.0.1", "10.0.0.1", "172.16.5.4", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1",
+            "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fd00::1", "::ffff:192.168.1.1",
+        )) assertTrue(ip, PrivateAddresses.isPrivate(java.net.InetAddress.getByName(ip)))
+        for (ip in listOf("8.8.8.8", "172.32.0.1", "192.169.1.1", "100.128.0.1", "2a00:1450:4001::1", "::ffff:8.8.8.8"))
+            assertFalse(ip, PrivateAddresses.isPrivate(java.net.InetAddress.getByName(ip)))
+        // Een naam die alleen naar het eigen netwerk wijst, wordt geweigerd; gemengd: alleen de openbare adressen.
+        val fake = okhttp3.Dns { host ->
+            when (host) {
+                "router.example" -> listOf(java.net.InetAddress.getByName("192.168.1.1"))
+                else -> listOf(java.net.InetAddress.getByName("10.0.0.1"), java.net.InetAddress.getByName("8.8.8.8"))
+            }
+        }
+        val dns = PublicOnlyDns(fake)
+        assertTrue(runCatching { dns.lookup("router.example") }.exceptionOrNull() is java.net.UnknownHostException)
+        assertEquals(listOf(java.net.InetAddress.getByName("8.8.8.8")), dns.lookup("mixed.example"))
+    }
+
+    @Test fun pageCacheIsEncrypted() {
+        val dir = java.nio.file.Files.createTempDirectory("pages").toFile()
+        try {
+            val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+            val cache = PageCache(dir) { key }
+            val html = "<html>Clubhuis: geheim bericht</html>"
+            cache.put("https://zeilersforum.nl/x", html)
+            assertEquals(html, cache.get("https://zeilersforum.nl/x"))
+            // Op schijf staat de tekst nergens leesbaar, ook niet ingepakt.
+            val bytes = dir.listFiles()!!.single().readBytes()
+            assertFalse(String(bytes, Charsets.ISO_8859_1).contains("geheim"))
+            assertFalse(bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())
+            // Met een andere sleutel (of geen sleutel) is er niets te lezen, en zonder sleutel wordt niets bewaard.
+            assertNull(PageCache(dir) { javax.crypto.spec.SecretKeySpec(ByteArray(32), "AES") }.get("https://zeilersforum.nl/x"))
+            assertNull(PageCache(dir) { null }.get("https://zeilersforum.nl/x"))
+            PageCache(dir) { null }.put("https://zeilersforum.nl/y", html)
+            assertEquals(1, dir.listFiles()!!.size)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

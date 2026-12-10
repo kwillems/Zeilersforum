@@ -88,15 +88,20 @@ fun PostContent(
 
 @Composable
 fun HtmlText(html: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     // Links in de accentkleur, behalve in Lime licht: daar is het accent inktzwart, net als de tekst.
     // Dan blauw (zoals op iPhone en iPad); in Lime donker is het accent limoengeel en valt het wel op.
     val primary = MaterialTheme.colorScheme.primary
     val lightBackground = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val linkColor = if (nl.kwillems.zeilersforum.ui.zf.lime && lightBackground) androidx.compose.ui.graphics.Color(0xFF1F5FA8) else primary
-    val text = remember(html, linkColor) {
+    val text = remember(html, linkColor, ctx) {
         AnnotatedString.fromHtml(
             html,
             linkStyles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+            // Alleen https, http en mailto openen; andere soorten links in een bericht niet.
+            linkInteractionListener = { link ->
+                (link as? androidx.compose.ui.text.LinkAnnotation.Url)?.let { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, it.url) }
+            },
         )
     }
     Text(
@@ -281,7 +286,7 @@ fun ShowPhotoButton(src: String, onClick: () -> Unit, label: String = "Foto beki
 @Composable
 private fun VideoCard(url: String) {
     val ctx = LocalContext.current
-    OutlinedCard(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, url) }, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.PlayCircle, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
             Column(Modifier.padding(start = 12.dp)) {

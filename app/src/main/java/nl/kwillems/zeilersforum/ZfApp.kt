@@ -28,6 +28,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     /** Foto's en avatars: http wordt https, alleen forumcookies naar het forum. */
     lateinit var mediaClient: OkHttpClient
         private set
+    private lateinit var pageKey: nl.kwillems.zeilersforum.data.DataKey
     lateinit var forum: ForumRepository
         private set
     lateinit var settings: SettingsRepository
@@ -64,13 +65,19 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             .addNetworkInterceptor(nl.kwillems.zeilersforum.data.ForumOnlyInterceptor())
             .build()
         // Foto's en avatars: http wordt https, en alleen forumcookies naar het forum zelf.
+        // Niets uit het eigen netwerk van de lezer, en hooguit 25 MB per foto.
         mediaClient = base.newBuilder()
             .cookieJar(nl.kwillems.zeilersforum.data.ForumCookiesOnly(cookies))
+            .dns(nl.kwillems.zeilersforum.data.PublicOnlyDns())
             .addInterceptor(nl.kwillems.zeilersforum.data.SecureMediaInterceptor())
+            .addNetworkInterceptor(nl.kwillems.zeilersforum.data.MaxSizeInterceptor(25L * 1024 * 1024))
             .build()
+        // Sleutel voor de opgeslagen pagina's; die worden versleuteld bewaard.
+        pageKey = nl.kwillems.zeilersforum.data.DataKey(getSharedPreferences("page_key", MODE_PRIVATE), "zeilersforum-pages")
+        appScope.launch { nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { null }.dropLegacy() }
         forum = ForumRepository(
             client, cookies, CredentialStore(this), getSharedPreferences("profile", MODE_PRIVATE),
-            nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")),
+            nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { pageKey.get() },
         )
         settings = SettingsRepository(this)
         readingPositions = nl.kwillems.zeilersforum.data.ReadingPositions(getSharedPreferences("reading", MODE_PRIVATE))

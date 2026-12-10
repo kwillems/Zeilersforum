@@ -70,3 +70,58 @@ class ForumCookiesOnly(private val jar: CookieJar) : CookieJar {
     override fun loadForRequest(url: HttpUrl): List<Cookie> = if (ForumUrls.isForum(url)) jar.loadForRequest(url) else emptyList()
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) { /* media zetten geen sessie */ }
 }
+
+/** Soorten links die de app mag openen (veiligheidsreview, N-01); zie ForumLinks.open. Gelijk aan SafeLinks op iOS. */
+private val SAFE_SCHEMES = setOf("https", "http", "mailto")
+
+/** Mag de app deze link openen? Alleen https, http en mailto; niet intent:, tel:, file: of links naar andere apps. */
+fun ForumUrls.isSafeLink(url: String): Boolean {
+    val t = url.trim()
+    val i = t.indexOf(':')
+    if (i <= 0) return false
+    return t.substring(0, i).lowercase() in SAFE_SCHEMES
+}
+
+/**
+ * Adressen in het eigen netwerk van de lezer (router, NAS, printer) en het toestel zelf. Foto's daarvan
+ * haalt de app niet op: een bericht kan anders via de telefoon van een lezer apparaten in diens thuisnetwerk
+ * aanspreken (veiligheidsreview, M-03). Een echte forumfoto staat nooit op zo'n adres.
+ */
+object PrivateAddresses {
+    fun isPrivate(a: java.net.InetAddress): Boolean {
+        if (a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) return true
+        val b = a.address
+        return when (b.size) {
+            4 -> {
+                val x = b[0].toInt() and 0xFF; val y = b[1].toInt() and 0xFF
+                x == 0 || x == 10 || x == 127 || (x == 100 && y in 64..127) || (x == 169 && y == 254) ||
+                    (x == 172 && y in 16..31) || (x == 192 && y == 168) || x >= 224
+            }
+            16 -> (b[0].toInt() and 0xFE) == 0xFC // fc00::/7, unieke lokale adressen
+            else -> false
+        }
+    }
+}
+
+/** DNS voor media: weigert namen die naar een adres in het eigen netwerk wijzen (ook na een doorverwijzing). */
+class PublicOnlyDns(private val dns: okhttp3.Dns = okhttp3.Dns.SYSTEM) : okhttp3.Dns {
+    override fun lookup(hostname: String): List<java.net.InetAddress> {
+        val all = dns.lookup(hostname)
+        val ok = all.filterNot(PrivateAddresses::isPrivate)
+        if (ok.isEmpty()) throw java.net.UnknownHostException("Geweigerd: $hostname wijst naar het eigen netwerk")
+        return ok
+    }
+}
+
+/** Media: weigert antwoorden die groter zijn dan [maxBytes] (zoals opgegeven door de server). */
+class MaxSizeInterceptor(private val maxBytes: Long) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val resp = chain.proceed(chain.request())
+        val len = resp.body.contentLength()
+        if (len > maxBytes) {
+            resp.close()
+            throw IOException("Te groot: $len bytes")
+        }
+        return resp
+    }
+}

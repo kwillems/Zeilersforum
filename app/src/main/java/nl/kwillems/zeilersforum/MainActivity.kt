@@ -41,12 +41,17 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
-            ZfTheme(themeMode = settings.themeMode, style = settings.style) {
-                ZfNavHost(
-                    app = app,
-                    deepLink = deepLink.value,
-                    onDeepLinkHandled = { deepLink.value = null },
-                )
+            // Elke link in tekst (ook leesmee-namen e.d.) via dezelfde regel: alleen https, http en mailto.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalUriHandler provides nl.kwillems.zeilersforum.ui.ForumLinks.SafeUriHandler(this),
+            ) {
+                ZfTheme(themeMode = settings.themeMode, style = settings.style) {
+                    ZfNavHost(
+                        app = app,
+                        deepLink = deepLink.value,
+                        onDeepLinkHandled = { deepLink.value = null },
+                    )
+                }
             }
         }
     }
