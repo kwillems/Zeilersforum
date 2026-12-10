@@ -26,6 +26,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     lateinit var mediaClient: OkHttpClient
         private set
     private lateinit var pageKey: nl.kwillems.zeilersforum.data.DataKey
+    private lateinit var session: nl.kwillems.zeilersforum.data.SessionGuard
     lateinit var forum: ForumRepository
         private set
     lateinit var settings: SettingsRepository
@@ -57,8 +58,16 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             .build()
         // Forum: cookies, en elke stap (ook een doorverwijzing) alleen via https naar zeilersforum.nl.
         // Zo kan een inlog of formulier nooit bij een andere site uitkomen.
+        // Cookies alleen bewaren voor de huidige sessie (na uitloggen telt een laat antwoord niet meer).
+        session = nl.kwillems.zeilersforum.data.SessionGuard()
+        // Doorverwijzingen volgt ForumRedirects zelf, met een controle vóór elke stap; de DNS zoekt alleen het
+        // forum op. De netwerkcontrole blijft als laatste vangnet (hertoets H-01).
         client = base.newBuilder()
-            .cookieJar(cookies)
+            .cookieJar(session.cookieJar(cookies))
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .dns(nl.kwillems.zeilersforum.data.ForumOnlyDns())
+            .addInterceptor(nl.kwillems.zeilersforum.data.ForumRedirects())
             .addNetworkInterceptor(nl.kwillems.zeilersforum.data.ForumOnlyInterceptor())
             .build()
         // Foto's en avatars: http wordt https, en alleen forumcookies naar het forum zelf.
@@ -67,13 +76,15 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
             .cookieJar(nl.kwillems.zeilersforum.data.ForumCookiesOnly(cookies))
             .dns(nl.kwillems.zeilersforum.data.PublicOnlyDns())
             .addInterceptor(nl.kwillems.zeilersforum.data.SecureMediaInterceptor())
-            .addNetworkInterceptor(nl.kwillems.zeilersforum.data.MaxSizeInterceptor(25L * 1024 * 1024))
+            // Als gewone (niet-netwerk-)interceptor: telt de bytes ná het uitpakken van de compressie (hertoets M-03).
+            .addInterceptor(nl.kwillems.zeilersforum.data.MaxSizeInterceptor(25L * 1024 * 1024))
             .build()
         // Sleutel voor de opgeslagen pagina's; die worden versleuteld bewaard.
         pageKey = nl.kwillems.zeilersforum.data.DataKey(getSharedPreferences("page_key", MODE_PRIVATE), "zeilersforum-pages")
         forum = ForumRepository(
             client, cookies, CredentialStore(this), getSharedPreferences("profile", MODE_PRIVATE),
             nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { pageKey.get() },
+            session,
         )
         settings = SettingsRepository(this)
         storeUpdates = nl.kwillems.zeilersforum.data.StoreUpdates(this)

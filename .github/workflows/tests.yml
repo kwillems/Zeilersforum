@@ -29,6 +29,27 @@ jobs:
       - name: Manifest controleren
         run: |
           m=app/build/intermediates/merged_manifest/playProef/processPlayProefMainManifest/AndroidManifest.xml
+          # Eerst: bestaat het samengevoegde manifest en is het een echt manifest? Anders zouden de
+          # controles hieronder ten onrechte slagen (hertoets L-04).
+          test -s "$m" || { echo "Samengevoegd manifest ontbreekt: $m"; exit 1; }
+          grep -q '<manifest' "$m" && grep -q 'package="nl.kwillems.zeilersforum' "$m" || { echo "Manifest onleesbaar"; exit 1; }
+          grep -q 'android.permission.INTERNET' "$m" || { echo "Manifest onvolledig"; exit 1; }
           ! grep -q "REQUEST_INSTALL_PACKAGES" "$m" || { echo "Installeerrechten horen niet in de app"; exit 1; }
           ! grep -q 'usesCleartextTraffic="true"' "$m" || { echo "Onversleuteld verkeer hoort uit te staan"; exit 1; }
           grep -q 'cleartextTrafficPermitted="false"' app/src/main/res/xml/network_security_config.xml || { echo "http moet uit"; exit 1; }
+      - name: Vastgelegde versies kloppen
+        # app/gradle.lockfile moet overeenkomen met wat er echt in de app zit (anders faalt dit).
+        run: ./gradlew :app:dependencies --configuration playReleaseRuntimeClasspath
+
+  # Bekende lekken in alles wat in de app zit (app/gradle.lockfile), volgens de OSV-database (hertoets L-02).
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=app/gradle.lockfile

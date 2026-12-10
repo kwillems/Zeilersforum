@@ -150,3 +150,10 @@ tasks.configureEach {
         }
     }
 }
+
+// Vaste versies van alles wat echt in de app zit (app/gradle.lockfile), zodat CI die met OSV-Scanner kan nalopen
+// op bekende lekken (hertoets L-02). Na het bijwerken van een bibliotheek vernieuwen met:
+// ./gradlew :app:dependencies --configuration playReleaseRuntimeClasspath --write-locks
+configurations.configureEach {
+    if (name == "playReleaseRuntimeClasspath") resolutionStrategy.activateDependencyLocking()
+}

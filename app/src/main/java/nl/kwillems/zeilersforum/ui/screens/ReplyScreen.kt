@@ -357,24 +357,34 @@ class ReplyViewModel(
                 ?: "application/octet-stream"
         private const val MAX_SIDE = 1024
 
-        /** Verkleint de foto tot max. 1024 px (het forum verkleint zelf ook tot 1024), draait hem rechtop en maakt er een JPEG van. */
+        /** Grootste foto die de app wil inlezen, als bestand en in beeldpunten (hertoets M-03/M-04). */
+        const val MAX_PHOTO_BYTES = 50_000_000L
+        private const val MAX_PHOTO_PIXELS = 200_000_000L
+
+        /**
+         * Verkleint de foto tot max. 1024 px (het forum verkleint zelf ook tot 1024), draait hem rechtop en maakt
+         * er een JPEG van. De foto wordt eerst begrensd ingelezen (hooguit 50 MB, ook als de grootte onbekend is),
+         * en pas daarna aan de decoder en de EXIF-lezer gegeven.
+         */
         fun compress(context: Context, uri: Uri): ByteArray {
-            val cr = context.contentResolver
+            val data = context.contentResolver.openInputStream(uri)?.use { nl.kwillems.zeilersforum.data.readAtMost(it, MAX_PHOTO_BYTES) }
+                ?: error("Foto is te groot (max. ${MAX_PHOTO_BYTES / 1_000_000} MB) of kon niet worden gelezen")
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            cr.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("Foto kon niet worden gelezen")
+            if (bounds.outWidth.toLong() * bounds.outHeight > MAX_PHOTO_PIXELS) error("Foto is te groot")
             var sample = 1
             while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-            var bmp = cr.openInputStream(uri)!!.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: error("Foto kon niet worden gelezen")
-            val rotation = cr.openInputStream(uri)?.use {
-                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            var bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: error("Foto kon niet worden gelezen")
+            val rotation = runCatching {
+                when (ExifInterface(java.io.ByteArrayInputStream(data)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                     ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                     ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                     ExifInterface.ORIENTATION_ROTATE_270 -> 270f
                     else -> 0f
                 }
-            } ?: 0f
+            }.getOrDefault(0f)
             val longest = max(bmp.width, bmp.height)
             val factor = if (longest > MAX_SIDE) MAX_SIDE.toFloat() / longest else 1f
             if (rotation != 0f || factor < 1f) {

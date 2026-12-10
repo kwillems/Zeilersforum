@@ -13,16 +13,22 @@ import javax.crypto.spec.GCMParameterSpec
  * AES-256-GCM met een eigen sleutel uit de Android Keystore (de sleutel kan het toestel niet verlaten).
  * Zelfde aanpak als CredentialStore; gebruikt voor de cookies (veiligheidsreview 3.1.0, M-02).
  */
-class KeystoreAes(private val alias: String) {
+/** Versleutelt tekst; in de app met [KeystoreAes], in tests met een eigen versie. */
+interface TextCipher {
+    fun encrypt(plain: String): String
+    fun decrypt(encoded: String): String
+}
+
+class KeystoreAes(private val alias: String) : TextCipher {
     @Volatile private var cachedKey: SecretKey? = null
 
-    fun encrypt(plain: String): String {
+    override fun encrypt(plain: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         return Base64.encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
     }
 
-    fun decrypt(stored: String): String {
+    override fun decrypt(stored: String): String {
         val data = Base64.decode(stored, Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, IV_LEN))

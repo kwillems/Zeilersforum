@@ -12,7 +12,14 @@ import okhttp3.HttpUrl
  * nadat de app is afgesloten. Versleuteld met een sleutel uit de Android Keystore
  * (veiligheidsreview 3.1.0, M-02); de oude, leesbare opslag wordt bij de eerste keer omgezet.
  */
-class PersistentCookieJar(context: Context) : CookieJar {
+class PersistentCookieJar internal constructor(
+    private val prefs: android.content.SharedPreferences,
+    private val aes: TextCipher,
+) : CookieJar {
+
+    constructor(context: Context) : this(
+        context.getSharedPreferences("cookies", Context.MODE_PRIVATE), KeystoreAes("zeilersforum-cookies"),
+    )
 
     @Serializable
     private data class Stored(
@@ -21,9 +28,7 @@ class PersistentCookieJar(context: Context) : CookieJar {
         val persistent: Boolean,
     )
 
-    private val prefs = context.getSharedPreferences("cookies", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
-    private val aes = KeystoreAes("zeilersforum-cookies")
 
     /**
      * Pas ingelezen bij het eerste verzoek (dat gebeurt op de achtergrond), niet al bij het opstarten
@@ -43,9 +48,12 @@ class PersistentCookieJar(context: Context) : CookieJar {
                 list += b.build()
             }
         }
-        // Oude, leesbare opslag (tot en met 3.1.0): versleuteld opnieuw bewaren en de oude wissen.
+        // Oude, leesbare opslag (tot en met 3.1.0): versleuteld opnieuw bewaren, en de leesbare versie altijd
+        // wissen, ook als versleutelen mislukt. Dan zijn de cookies na het afsluiten weg en log je zo nodig
+        // opnieuw in (hertoets M-02).
         if (legacy != null) {
-            runCatching { prefs.edit().putString(KEY, aes.encrypt(legacy)).remove(KEY_PLAIN).apply() }
+            val enc = runCatching { aes.encrypt(legacy) }.getOrNull()
+            prefs.edit().apply { if (enc != null) putString(KEY, enc) }.remove(KEY_PLAIN).apply()
         }
         list
     }

@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Inloggegevens en cookies niet meenemen in back-ups. -->
+<!--
+  Back-up voor Android 11 en ouder. Per gegevensgroep vastgelegd (veiligheidsreview L-03, hertoets 2);
+  dezelfde keuzes staan in data_extraction_rules.xml (Android 12 en nieuwer).
+
+  NIET mee:
+  - credentials.xml   gebruikersnaam en wachtwoord (versleuteld met een sleutel die het toestel niet verlaat)
+  - cookies.xml       de inlogsessie (idem)
+  - page_key.xml      de sleutel van de opgeslagen pagina's (die zelf in de cache staan, ook niet mee)
+  - profile.xml       gebruikersnaam en avatar: zonder inlog heeft dat op een ander toestel geen zin
+
+  WEL mee, bewust: je eigen keuzes, zodat je ze op een nieuw toestel terug hebt
+  - reading.xml       waar je was in een onderwerp
+  - hidden_topics.xml verborgen onderwerpen
+  - ignored_users.xml leden die je negeert
+  - datastore         instellingen (stijl, volgorde, periode)
+-->
 <full-backup-content>
     <exclude domain="sharedpref" path="credentials.xml" />
     <exclude domain="sharedpref" path="cookies.xml" />
     <exclude domain="sharedpref" path="page_key.xml" />
+    <exclude domain="sharedpref" path="profile.xml" />
 </full-backup-content>

@@ -19,9 +19,13 @@ object ForumUrls {
 
     fun isForumHost(host: String): Boolean = host == HOST || host == "www.$HOST"
 
-    /** https, zeilersforum.nl (of www.) en geen gebruikersnaam of wachtwoord in het adres. */
+    /**
+     * https, zeilersforum.nl (of www.), de standaardpoort 443 en geen gebruikersnaam of wachtwoord in het adres
+     * (poort: hertoets H-01). www.zeilersforum.nl hoort bewust bij het forum: oude links gebruiken het.
+     */
     fun isForum(url: HttpUrl): Boolean =
-        url.scheme == "https" && isForumHost(url.host) && url.username.isEmpty() && url.password.isEmpty()
+        url.scheme == "https" && isForumHost(url.host) && url.port == 443 &&
+            url.username.isEmpty() && url.password.isEmpty()
 
     fun isForum(url: String): Boolean = url.toHttpUrlOrNull()?.let(::isForum) == true
 
@@ -47,6 +51,57 @@ object ForumUrls {
 }
 
 /** Laat elk verzoek (ook elke stap van een doorverwijzing) alleen door als het naar het forum gaat. */
+/**
+ * DNS voor de forumverbinding: zoekt alleen zeilersforum.nl (en www.) op. Een ander adres komt dus niet eens
+ * tot een verbinding (hertoets H-01).
+ */
+class ForumOnlyDns(private val dns: okhttp3.Dns = okhttp3.Dns.SYSTEM) : okhttp3.Dns {
+    override fun lookup(hostname: String): List<java.net.InetAddress> {
+        if (!ForumUrls.isForumHost(hostname.lowercase())) throw java.net.UnknownHostException("Geweigerd: $hostname is niet zeilersforum.nl")
+        return dns.lookup(hostname)
+    }
+}
+
+/**
+ * Volgt doorverwijzingen zelf, in plaats van OkHttp (followRedirects staat uit): elk nieuw adres wordt eerst
+ * gecontroleerd en pas daarna opgevraagd (hertoets H-01). Een formulier (POST) wordt nooit opnieuw verstuurd
+ * naar een nieuw adres: bij 301/302/303 wordt het een gewone GET, en 307/308 met een formulier volgt het niet.
+ */
+class ForumRedirects(private val maxHops: Int = 20) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        var request = chain.request()
+        if (!ForumUrls.isForum(request.url)) throw IOException("Geweigerd: ${request.url.host} is niet zeilersforum.nl")
+        var response = chain.proceed(request)
+        var hops = 0
+        while (true) {
+            val next = nextRequest(request, response) ?: return response
+            response.close()
+            if (++hops > maxHops) throw IOException("Te veel doorverwijzingen")
+            request = next
+            response = chain.proceed(request)
+        }
+    }
+
+    companion object {
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+
+        /** Het volgende verzoek bij een doorverwijzing, of null. Gooit als het nieuwe adres niet het forum is. */
+        fun nextRequest(request: okhttp3.Request, response: Response): okhttp3.Request? {
+            if (response.code !in REDIRECTS) return null
+            val location = response.header("Location") ?: return null
+            val url = request.url.resolve(location) ?: return null
+            if (!ForumUrls.isForum(url)) throw IOException("Geweigerd: doorverwijzing naar ${url.host}")
+            val keepsMethod = request.method == "GET" || request.method == "HEAD"
+            if (response.code >= 307 && !keepsMethod) return null
+            val b = request.newBuilder().url(url)
+            if (!keepsMethod) {
+                b.method("GET", null).removeHeader("Content-Type").removeHeader("Content-Length").removeHeader("Transfer-Encoding")
+            }
+            return b.build()
+        }
+    }
+}
+
 class ForumOnlyInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val url = chain.request().url

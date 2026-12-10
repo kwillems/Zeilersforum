@@ -26,6 +26,8 @@ class ForumRepository(
     private val profilePrefs: android.content.SharedPreferences,
     /** Laatst opgehaalde pagina's, om ze meteen te kunnen tonen (zie [PageCache]). */
     private val pageCache: PageCache? = null,
+    /** Sessiebewaking bij uitloggen; dezelfde als in de cookie-opslag van [client]. */
+    private val session: SessionGuard = SessionGuard(),
 ) {
     private val _loggedIn = MutableStateFlow(false)
     val loggedIn: StateFlow<Boolean> = _loggedIn
@@ -50,8 +52,11 @@ class ForumRepository(
         profilePrefs.edit().apply { if (url == null) remove(KEY_AVATAR) else putString(KEY_AVATAR, url) }.apply()
     }
 
-    /** Werkt ingelogd, ongelezen privéberichten en avatar bij vanuit een al ingelezen pagina. */
-    private fun track(info: ForumParser.SessionInfo) {
+    /**
+     * Werkt ingelogd, ongelezen privéberichten en avatar bij vanuit een al ingelezen pagina. Alleen als er sinds
+     * het ophalen ([epoch]) niet is uitgelogd.
+     */
+    private fun track(info: ForumParser.SessionInfo, epoch: Int) = session.ifCurrent(epoch) {
         _loggedIn.value = info.loggedIn
         _pmUnread.value = if (info.loggedIn) info.pmUnread ?: _pmUnread.value else null
         if (info.loggedIn) {
@@ -64,10 +69,10 @@ class ForumRepository(
      * Leest een opgehaalde pagina één keer in (op de achtergrond), werkt daaruit de sessiegegevens bij
      * en haalt er met [parse] de inhoud uit. Vroeger werd elke pagina vier à vijf keer ingelezen.
      */
-    private suspend fun <T> parsed(html: String, url: String, parse: (org.jsoup.nodes.Document) -> T): T =
+    private suspend fun <T> parsed(html: String, url: String, epoch: Int, parse: (org.jsoup.nodes.Document) -> T): T =
         withContext(Dispatchers.Default) {
             val doc = ForumParser.document(html, url)
-            track(ForumParser.sessionInfo(doc))
+            track(ForumParser.sessionInfo(doc), epoch)
             parse(doc)
         }
 
@@ -79,6 +84,7 @@ class ForumRepository(
 
     /** Reserve: avatar opzoeken via een bericht van jezelf in de zoekfunctie. */
     private suspend fun lookupAvatar(username: String) {
+        val epoch = session.current()
         runCatching {
             val url = SEARCH_URL.toHttpUrl().newBuilder()
                 .addQueryParameter("query", "")
@@ -91,7 +97,7 @@ class ForumRepository(
                 .addQueryParameter("limit", "5")
                 .build().toString()
             ForumParser.avatarOf(get(url), username)
-        }.getOrNull()?.let(::setAvatar)
+        }.getOrNull()?.let { a -> session.ifCurrent(epoch) { setAvatar(a) } }
     }
 
     /** Alleen in de testversie: bewaart opgehaalde HTML lokaal om de opbouw van de site te bekijken. */
@@ -173,10 +179,10 @@ class ForumRepository(
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         // Oude forumlinks (http, www) eerst naar https://zeilersforum.nl; andere adressen weigert de client.
         val req = Request.Builder().url(ForumParser.fixUrl(url)).header("User-Agent", USER_AGENT).build()
-        val epoch = sessionEpoch.get()
+        val epoch = session.current()
         repeat(2) { attempt ->
             val html = oneAtATimeAfterQuiet {
-                client.newCall(req).execute().use { resp ->
+                session.during(epoch) { client.newCall(req).execute() }.use { resp ->
                     when {
                         resp.isSuccessful -> resp.body.string().also { checkEpoch(epoch); noteSession(it) }
                         resp.code < 500 || attempt == 1 -> throw IOException("Server gaf ${resp.code}")
@@ -196,9 +202,9 @@ class ForumRepository(
     private suspend fun postWithUrl(url: String, body: okhttp3.RequestBody): Pair<String, String> = withContext(Dispatchers.IO) {
         val target = ForumParser.fixUrl(url)
         val req = Request.Builder().url(target).header("User-Agent", USER_AGENT).header("Referer", target).post(body).build()
-        val epoch = sessionEpoch.get()
+        val epoch = session.current()
         oneAtATimeAfterQuiet {
-            client.newCall(req).execute().use { resp ->
+            session.during(epoch) { client.newCall(req).execute() }.use { resp ->
                 if (!resp.isSuccessful && resp.code !in 300..399) throw IOException("Server gaf ${resp.code}")
                 val html = resp.body.string()
                 checkEpoch(epoch)
@@ -226,12 +232,13 @@ class ForumRepository(
     fun prefetchTopicList(url: String) = listPrefetch.start(url, prefetchScope) { fetchTopicList(url, needsLogin = false) }
 
     private suspend fun fetchTopicList(url: String, needsLogin: Boolean): TopicsPage {
+        val epoch = session.current()
         val html = forumPage(url)
-        val page = parsed(html, url) { doc ->
+        val page = parsed(html, url, epoch) { doc ->
             if (needsLogin && !ForumParser.isLoggedIn(doc)) throw NotLoggedInException()
             ForumParser.parseTopics(doc, url)
         }
-        store(url, html)
+        store(url, html, epoch)
         return page
     }
 
@@ -240,9 +247,10 @@ class ForumRepository(
     /** Per account apart, zodat je na uitloggen niet ziet wat alleen voor leden is. */
     private fun cacheKey(url: String) = (_username.value ?: "-") + "|" + url.substringBefore('#')
 
-    private suspend fun store(url: String, html: String) {
+    /** Bewaart een pagina, maar alleen als er sinds het ophalen ([epoch]) niet is uitgelogd (hertoets M-05). */
+    private suspend fun store(url: String, html: String, epoch: Int) {
         val cache = pageCache ?: return
-        withContext(Dispatchers.IO) { cache.put(cacheKey(url), html) }
+        withContext(Dispatchers.IO) { session.ifCurrent(epoch) { cache.put(cacheKey(url), html) } }
     }
 
     private suspend fun cached(url: String): String? {
@@ -283,15 +291,17 @@ class ForumRepository(
     private fun lastPageKey(baseUrl: String) = ForumParser.baseTopicUrl(baseUrl) + "?laatste"
 
     suspend fun forumIndex(): List<Section> {
+        val epoch = session.current()
         val html = forumPage(INDEX_URL)
-        val sections = parsed(html, INDEX_URL) { ForumParser.parseIndex(it, INDEX_URL) }
-        store(INDEX_URL, html)
+        val sections = parsed(html, INDEX_URL, epoch) { ForumParser.parseIndex(it, INDEX_URL) }
+        store(INDEX_URL, html, epoch)
         return sections
     }
 
     suspend fun search(query: String, titleOnly: Boolean, user: String, page: Int, period: SearchPeriod = SearchPeriod.ALL): SearchPage {
         val url = searchUrl(query, titleOnly, user, page, period)
-        return parsed(forumPage(url), url) { ForumParser.parseSearch(it, url) }
+        val epoch = session.current()
+        return parsed(forumPage(url), url, epoch) { ForumParser.parseSearch(it, url) }
     }
 
     // ---------- Vooraf ophalen (bij een tik, vóórdat het volgende scherm er is) ----------
@@ -304,7 +314,10 @@ class ForumRepository(
 
     // ---------- Eerste ongelezen bericht ----------
 
-    private val noRedirects by lazy { client.newBuilder().followRedirects(false).build() }
+    /** Zonder doorverwijzingen te volgen (ook niet die van [ForumRedirects]). */
+    private val noRedirects by lazy {
+        client.newBuilder().followRedirects(false).apply { interceptors().removeAll { it is ForumRedirects } }.build()
+    }
     private val unreadLookups = mutableMapOf<String, Pair<Long, kotlinx.coroutines.Deferred<String?>>>()
 
     /**
@@ -326,8 +339,9 @@ class ForumRepository(
 
     private suspend fun fetchFirstUnread(base: String): String? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("$base/unread").header("User-Agent", USER_AGENT).build()
+        val epoch = session.current()
         val location = oneAtATimeAfterQuiet {
-            noRedirects.newCall(req).execute().use { resp -> if (resp.code in 300..399) resp.header("Location") else null }
+            session.during(epoch) { noRedirects.newCall(req).execute() }.use { resp -> if (resp.code in 300..399) resp.header("Location") else null }
         } ?: return@withContext null
         req.url.resolve(location)?.toString()?.let(ForumParser::fixUrl)
             ?.takeIf { ForumParser.topicId(it) == ForumParser.topicId(base) }
@@ -343,11 +357,12 @@ class ForumRepository(
     suspend fun topicPage(url: String): TopicPage = topicPrefetch.take(url) ?: fetchTopicPage(url)
 
     private suspend fun fetchTopicPage(url: String): TopicPage {
+        val epoch = session.current()
         val html = forumPage(url)
-        val page = parsed(html, url) { ForumParser.parseTopic(it, url) }
+        val page = parsed(html, url, epoch) { ForumParser.parseTopic(it, url) }
         if (page.posts.isNotEmpty()) {
-            store(url, html)
-            if (page.page >= page.totalPages) store(lastPageKey(url), html)
+            store(url, html, epoch)
+            if (page.page >= page.totalPages) store(lastPageKey(url), html, epoch)
         }
         debugDump?.invoke(if (page.loggedIn) "topic_ingelogd" else "topic_gast", html)
         return page
@@ -459,30 +474,30 @@ class ForumRepository(
         }
     }
 
-    /**
-     * Telt op bij elk uitloggen. Een antwoord van een verzoek dat vóór het uitloggen vertrok, wordt daarna
-     * genegeerd: het kan de ingelogde status, de avatar of de opgeslagen pagina's niet terugzetten
-     * (veiligheidsreview 3.1.0, M-05).
-     */
-    private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger()
-
-    /** Gooit als er sinds [epoch] is uitgelogd; dan mag dit antwoord niets meer bijwerken. */
+    /** Gooit als er sinds [epoch] is uitgelogd; dan mag dit antwoord niets meer bijwerken (M-05). */
     private fun checkEpoch(epoch: Int) {
-        if (sessionEpoch.get() != epoch) throw IOException("Uitgelogd tijdens het ophalen")
+        if (session.current() != epoch) throw IOException("Uitgelogd tijdens het ophalen")
     }
 
+    /**
+     * Uitloggen (veiligheidsreview M-05, hertoets 2). Eerst krijgt de sessie een nieuw nummer en worden alle
+     * lopende verzoeken afgebroken; daarna wordt onder hetzelfde slot alles gewist. Een antwoord van een oud
+     * verzoek kan daardoor geen cookies, pagina's, status of avatar meer terugzetten.
+     */
     fun logout() {
-        sessionEpoch.incrementAndGet()
-        // Vooruit ophalen stoppen en wat al klaarstond vergeten.
-        topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
-        prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
-        cookies.clear()
-        pageCache?.clear()
-        credentials.clear()
-        _username.value = null
-        _loggedIn.value = false
-        _pmUnread.value = null
-        setAvatar(null)
+        session.invalidate {
+            client.dispatcher.cancelAll()
+            // Vooruit ophalen stoppen en wat al klaarstond vergeten.
+            topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
+            prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+            cookies.clear()
+            pageCache?.clear()
+            credentials.clear()
+            _username.value = null
+            _loggedIn.value = false
+            _pmUnread.value = null
+            setAvatar(null)
+        }
     }
 
     // ---------- Privéberichten (uddeIM) ----------
@@ -492,6 +507,7 @@ class ForumRepository(
      * eerst automatisch in. [parse] haalt de inhoud uit het ingelezen document.
      */
     private suspend fun <T> memberPage(url: String, parse: (org.jsoup.nodes.Document) -> T): T {
+        val epoch = session.current()
         suspend fun load() = withContext(Dispatchers.Default) { ForumParser.document(get(url), url) }
         var doc = load()
         if (!ForumParser.isLoggedIn(doc)) {
@@ -499,7 +515,7 @@ class ForumRepository(
             doc = load()
         }
         return withContext(Dispatchers.Default) {
-            track(ForumParser.sessionInfo(doc))
+            track(ForumParser.sessionInfo(doc), epoch)
             parse(doc)
         }
     }
@@ -544,8 +560,9 @@ class ForumRepository(
             addFormDataPart("addccinfo", "1")
             addFormDataPart("reply", "Verstuur")
         }.build()
+        val epoch = session.current()
         val (html, finalUrl) = postWithUrl(form.postUrl, body)
-        parsed(html, finalUrl) { ForumParser.pmSendError(it, text) }?.let { throw ForumException(it) }
+        parsed(html, finalUrl, epoch) { ForumParser.pmSendError(it, text) }?.let { throw ForumException(it) }
     }
 
     suspend fun pmDelete(id: String, box: PmBox) {
@@ -685,12 +702,13 @@ class ForumRepository(
                 addFormDataPart("kattachment${i + 1}", img.fileName, img.bytes.toRequestBody(img.mimeType.toMediaType()))
             }
         }.build()
+        val epoch = session.current()
         val (result, finalUrl) = postWithUrl(form.postUrl, body)
         debugDump?.invoke("na_versturen", withContext(Dispatchers.Default) { redact(result, finalUrl) })
         if (!succeeded(result)) {
             throw ForumException(ForumParser.pageError(result) ?: "Bericht niet geplaatst")
         }
-        rememberPosted(result, finalUrl, focusPost)
+        rememberPosted(result, finalUrl, focusPost, epoch)
         return finalUrl
     }
 
@@ -703,15 +721,15 @@ class ForumRepository(
      * Na versturen stuurt het forum je door naar het onderwerp en geeft die pagina meteen mee.
      * Die wordt bewaard, zodat het topicscherm hem kan tonen zonder opnieuw op te halen.
      */
-    private suspend fun rememberPosted(html: String, finalUrl: String, focusPost: String?) {
+    private suspend fun rememberPosted(html: String, finalUrl: String, focusPost: String?, epoch: Int) {
         val page = withContext(Dispatchers.Default) { runCatching { ForumParser.parseTopic(html, finalUrl) }.getOrNull() }
             ?.takeIf { it.posts.isNotEmpty() } ?: return
         val anchor = finalUrl.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
         // Je nieuwe bericht: het nummer uit de link, anders het hoogste nummer op de pagina.
         val focus = focusPost ?: anchor?.takeIf { a -> page.posts.any { it.id == a } }
             ?: page.posts.maxByOrNull { it.id.toLongOrNull() ?: 0L }?.id
-        store(finalUrl, html)
-        if (page.page >= page.totalPages) store(lastPageKey(finalUrl), html)
+        store(finalUrl, html, epoch)
+        if (page.page >= page.totalPages) store(lastPageKey(finalUrl), html, epoch)
         posted = Posted(ForumParser.baseTopicUrl(finalUrl), page, focus)
     }
 
