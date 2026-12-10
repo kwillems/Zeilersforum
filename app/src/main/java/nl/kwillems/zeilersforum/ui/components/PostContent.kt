@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
@@ -87,7 +88,11 @@ fun PostContent(
 
 @Composable
 fun HtmlText(html: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
-    val linkColor = MaterialTheme.colorScheme.primary
+    // Links in de accentkleur, behalve in Lime licht: daar is het accent inktzwart, net als de tekst.
+    // Dan blauw (zoals op iPhone en iPad); in Lime donker is het accent limoengeel en valt het wel op.
+    val primary = MaterialTheme.colorScheme.primary
+    val lightBackground = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val linkColor = if (nl.kwillems.zeilersforum.ui.zf.lime && lightBackground) androidx.compose.ui.graphics.Color(0xFF1F5FA8) else primary
     val text = remember(html, linkColor) {
         AnnotatedString.fromHtml(
             html,
