@@ -5,6 +5,8 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.buffer
 import okhttp3.Response
 import java.io.IOException
 
@@ -113,7 +115,10 @@ class PublicOnlyDns(private val dns: okhttp3.Dns = okhttp3.Dns.SYSTEM) : okhttp3
     }
 }
 
-/** Media: weigert antwoorden die groter zijn dan [maxBytes] (zoals opgegeven door de server). */
+/**
+ * Media: weigert antwoorden die groter zijn dan [maxBytes]. Meldt de server de grootte, dan meteen; anders
+ * wordt tijdens het lezen geteld en gestopt zodra de grens is bereikt (hertoets, R-01).
+ */
 class MaxSizeInterceptor(private val maxBytes: Long) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val resp = chain.proceed(chain.request())
@@ -122,6 +127,24 @@ class MaxSizeInterceptor(private val maxBytes: Long) : Interceptor {
             resp.close()
             throw IOException("Te groot: $len bytes")
         }
-        return resp
+        return resp.newBuilder().body(limitBody(resp.body, maxBytes)).build()
+    }
+
+    companion object {
+        /** De inhoud van [body], maar met een fout zodra er meer dan [maxBytes] bytes zijn gelezen. */
+        fun limitBody(body: okhttp3.ResponseBody, maxBytes: Long): okhttp3.ResponseBody {
+            val counting = object : okio.ForwardingSource(body.source()) {
+                private var total = 0L
+                override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                    val n = super.read(sink, byteCount)
+                    if (n > 0) {
+                        total += n
+                        if (total > maxBytes) throw IOException("Te groot: meer dan $maxBytes bytes")
+                    }
+                    return n
+                }
+            }
+            return counting.buffer().asResponseBody(body.contentType(), body.contentLength())
+        }
     }
 }

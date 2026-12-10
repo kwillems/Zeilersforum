@@ -136,9 +136,17 @@ tasks.withType<Test>().configureEach {
 // Een releaseversie zonder sleutel bouwen faalt meteen, in plaats van stilletjes een onondertekende app op te
 // leveren (veiligheidsreview, L-02).
 val releaseSigned = System.getenv("ZF_UPLOAD_PASSWORD") != null || signingProps.isNotEmpty()
+// Ook de testschakelaar voor de updatemelding (-PfakeUpdate) hoort nooit in een release (hertoets, R-03).
+val fakeUpdate = project.findProperty("fakeUpdate") == "true"
 tasks.configureEach {
-    if (!releaseSigned && name in setOf("assemblePlayRelease", "bundlePlayRelease", "packagePlayRelease")) {
-        val msg = "Geen ondertekening: zet signing/keystore.properties neer of gebruik scripts/maak-play.sh."
-        doFirst { throw GradleException(msg) }
+    if (name in setOf("assemblePlayRelease", "bundlePlayRelease", "packagePlayRelease")) {
+        if (!releaseSigned) {
+            val msg = "Geen ondertekening: zet signing/keystore.properties neer of gebruik scripts/maak-play.sh."
+            doFirst { throw GradleException(msg) }
+        }
+        if (fakeUpdate) {
+            val msg = "-PfakeUpdate is alleen voor een testversie (assemblePlayProef), niet voor een release."
+            doFirst { throw GradleException(msg) }
+        }
     }
 }

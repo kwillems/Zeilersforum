@@ -116,4 +116,16 @@ class SecurityRulesTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun mediaStopsAtTheLimitWithoutKnownSize() {
+        // Hertoets R-01: ook als de server geen grootte opgeeft (-1), stopt het lezen bij de grens.
+        fun body(n: Int) = object : okhttp3.ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = -1L
+            override fun source(): okio.BufferedSource = okio.Buffer().write(ByteArray(n))
+        }
+        assertEquals(1000, MaxSizeInterceptor.limitBody(body(1000), 1000).bytes().size)
+        val tooBig = runCatching { MaxSizeInterceptor.limitBody(body(5000), 1000).bytes() }.exceptionOrNull()
+        assertTrue(tooBig.toString(), tooBig is java.io.IOException)
+    }
 }

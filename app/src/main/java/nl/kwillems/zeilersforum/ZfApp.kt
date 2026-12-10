@@ -131,6 +131,17 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     /** Privébericht alvast ophalen bij een tik (openen markeert het toch al als gelezen). */
     fun prefetchPm(id: String, box: nl.kwillems.zeilersforum.data.PmBox) = forum.prefetchPm(id, box)
 
+    /**
+     * Uitloggen: inlog, cookies en opgeslagen pagina's wissen (ForumRepository), en ook de opgeslagen foto's,
+     * waaronder bijlagen uit het Clubhuis (hertoets, R-04).
+     */
+    fun logout() {
+        forum.logout()
+        val loader = SingletonImageLoader.get(this)
+        loader.memoryCache?.clear()
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { loader.diskCache?.clear() }
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient })) }
