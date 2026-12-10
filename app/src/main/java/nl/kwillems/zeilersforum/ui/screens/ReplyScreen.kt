@@ -304,8 +304,11 @@ class ReplyViewModel(
                     s.photos.map { p ->
                         ForumRepository.Upload(p.fileName, compress(context, p.uri), "image/jpeg", inline = true, key = p.key)
                     } + s.files.map { f ->
-                        val bytes = context.contentResolver.openInputStream(f.uri)?.use { it.readBytes() }
-                            ?: error("${f.name} kon niet worden gelezen")
+                        // Hooguit 10 MB lezen, ook als de grootte vooraf onbekend was.
+                        val bytes = context.contentResolver.openInputStream(f.uri)?.use {
+                            nl.kwillems.zeilersforum.data.readAtMost(it, MAX_FILE_BYTES)
+                                ?: error("${f.name} is te groot (max. ${MAX_FILE_BYTES / 1_000_000} MB)")
+                        } ?: error("${f.name} kon niet worden gelezen")
                         ForumRepository.Upload(safeName(f.name), bytes, mimeType(context, f), inline = false)
                     }
                 }

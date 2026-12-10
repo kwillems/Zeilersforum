@@ -19,7 +19,14 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
 
     lateinit var cookies: PersistentCookieJar
         private set
+    /** Forum: met cookies, alleen https naar zeilersforum.nl. */
     lateinit var client: OkHttpClient
+        private set
+    /** Zonder cookies (updater). */
+    lateinit var plainClient: OkHttpClient
+        private set
+    /** Foto's en avatars: http wordt https, alleen forumcookies naar het forum. */
+    lateinit var mediaClient: OkHttpClient
         private set
     lateinit var forum: ForumRepository
         private set
@@ -42,11 +49,24 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         cookies = PersistentCookieJar(this)
-        client = OkHttpClient.Builder()
-            .cookieJar(cookies)
+        // Basis zonder cookies (updater); het forum en de media krijgen elk hun eigen variant
+        // (veiligheidsreview 3.1.0: H-01, M-03).
+        val base = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
+            .build()
+        plainClient = base
+        // Forum: cookies, en elke stap (ook een doorverwijzing) alleen via https naar zeilersforum.nl.
+        // Zo kan een inlog of formulier nooit bij een andere site uitkomen.
+        client = base.newBuilder()
+            .cookieJar(cookies)
+            .addNetworkInterceptor(nl.kwillems.zeilersforum.data.ForumOnlyInterceptor())
+            .build()
+        // Foto's en avatars: http wordt https, en alleen forumcookies naar het forum zelf.
+        mediaClient = base.newBuilder()
+            .cookieJar(nl.kwillems.zeilersforum.data.ForumCookiesOnly(cookies))
+            .addInterceptor(nl.kwillems.zeilersforum.data.SecureMediaInterceptor())
             .build()
         forum = ForumRepository(
             client, cookies, CredentialStore(this), getSharedPreferences("profile", MODE_PRIVATE),
@@ -57,7 +77,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         hiddenTopics = nl.kwillems.zeilersforum.data.HiddenTopics(getSharedPreferences("hidden_topics", MODE_PRIVATE))
         ignoredUsers = nl.kwillems.zeilersforum.data.IgnoredUsers(getSharedPreferences("ignored_users", MODE_PRIVATE))
         startRecentPrefetch()
-        updates = nl.kwillems.zeilersforum.data.UpdateManager(this, client, settings)
+        updates = nl.kwillems.zeilersforum.data.UpdateManager(this, plainClient, settings)
         if (BuildConfig.DEBUG) {
             // Alleen de testversie: laatst opgehaalde onderwerppagina bewaren (app-privé map).
             val dir = java.io.File(filesDir, "debug").apply { mkdirs() }
@@ -103,7 +123,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient })) }
             .crossfade(true)
             .build()
 }

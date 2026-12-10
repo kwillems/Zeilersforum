@@ -9,7 +9,8 @@ import okhttp3.HttpUrl
 
 /**
  * Bewaart cookies (sessie en "onthoud mij") zodat je ingelogd blijft
- * nadat de app is afgesloten.
+ * nadat de app is afgesloten. Versleuteld met een sleutel uit de Android Keystore
+ * (veiligheidsreview 3.1.0, M-02); de oude, leesbare opslag wordt bij de eerste keer omgezet.
  */
 class PersistentCookieJar(context: Context) : CookieJar {
 
@@ -22,6 +23,7 @@ class PersistentCookieJar(context: Context) : CookieJar {
 
     private val prefs = context.getSharedPreferences("cookies", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+    private val aes = KeystoreAes("zeilersforum-cookies")
 
     /**
      * Pas ingelezen bij het eerste verzoek (dat gebeurt op de achtergrond), niet al bij het opstarten
@@ -29,7 +31,9 @@ class PersistentCookieJar(context: Context) : CookieJar {
      */
     private val cookies: MutableList<Cookie> by lazy(LazyThreadSafetyMode.NONE) {
         val list = mutableListOf<Cookie>()
-        prefs.getString(KEY, null)?.let { raw ->
+        val legacy = prefs.getString(KEY_PLAIN, null)
+        val raw = prefs.getString(KEY, null)?.let { runCatching { aes.decrypt(it) }.getOrNull() } ?: legacy
+        raw?.let { raw ->
             runCatching { json.decodeFromString<List<Stored>>(raw) }.getOrNull()?.forEach { s ->
                 val b = Cookie.Builder().name(s.name).value(s.value).path(s.path)
                 if (s.hostOnly) b.hostOnlyDomain(s.domain) else b.domain(s.domain)
@@ -38,6 +42,10 @@ class PersistentCookieJar(context: Context) : CookieJar {
                 if (s.httpOnly) b.httpOnly()
                 list += b.build()
             }
+        }
+        // Oude, leesbare opslag (tot en met 3.1.0): versleuteld opnieuw bewaren en de oude wissen.
+        if (legacy != null) {
+            runCatching { prefs.edit().putString(KEY, aes.encrypt(legacy)).remove(KEY_PLAIN).apply() }
         }
         list
     }
@@ -69,10 +77,16 @@ class PersistentCookieJar(context: Context) : CookieJar {
         val list = cookies.map {
             Stored(it.name, it.value, it.expiresAt, it.domain, it.path, it.secure, it.httpOnly, it.hostOnly, it.persistent)
         }
-        prefs.edit().putString(KEY, json.encodeToString(list)).apply()
+        val plain = json.encodeToString(list)
+        // Lukt versleutelen niet (zeldzaam), dan niets bewaren: liever opnieuw inloggen dan leesbare cookies.
+        val enc = runCatching { aes.encrypt(plain) }.getOrNull()
+        prefs.edit().apply { if (enc != null) putString(KEY, enc) else remove(KEY) }.remove(KEY_PLAIN).apply()
     }
 
     private companion object {
-        const val KEY = "cookies"
+        /** Versleuteld (sinds 3.1.1). */
+        const val KEY = "cookies_enc"
+        /** Leesbaar, tot en met 3.1.0. */
+        const val KEY_PLAIN = "cookies"
     }
 }

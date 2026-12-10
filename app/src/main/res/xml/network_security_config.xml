@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Oude forumberichten bevatten foto's van http-sites (zoals imageshack).
-     Die mogen geladen worden; inloggen en posten gaan altijd via https. -->
+<!-- Geen onversleuteld verkeer (veiligheidsreview 3.1.0, M-01). Oude forumfoto's met een http-adres
+     haalt de app via https op (SecureMediaInterceptor); lukt dat niet, dan blijft de foto weg. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

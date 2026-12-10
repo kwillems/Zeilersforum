@@ -25,6 +25,14 @@ class Prefetched<T>(private val maxAgeMs: Long = 20_000L) {
         }
     }
 
+    /** Alles vergeten en lopende verzoeken stoppen (bij uitloggen). */
+    fun clear() {
+        synchronized(map) {
+            map.values.forEach { it.second.cancel() }
+            map.clear()
+        }
+    }
+
     fun put(key: String, value: T) {
         synchronized(map) { map[key] = System.currentTimeMillis() to CompletableDeferred(value) }
     }

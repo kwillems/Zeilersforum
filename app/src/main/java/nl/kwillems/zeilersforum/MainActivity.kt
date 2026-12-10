@@ -56,6 +56,10 @@ class MainActivity : ComponentActivity() {
         intent.topicLink()?.let { deepLink.value = it }
     }
 
+    /**
+     * Alleen links naar het forum zelf openen in de app. Een andere app kan deze activity ook rechtstreeks
+     * aanroepen met een willekeurig adres; dat wordt hier geweigerd (veiligheidsreview 3.1.0, H-01).
+     */
     private fun Intent.topicLink(): String? =
-        if (action == Intent.ACTION_VIEW) dataString?.replace("http://", "https://")?.replace("://www.", "://") else null
+        if (action == Intent.ACTION_VIEW) nl.kwillems.zeilersforum.data.ForumUrls.deepLink(dataString) else null
 }

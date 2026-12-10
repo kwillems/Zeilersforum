@@ -171,12 +171,14 @@ class ForumRepository(
 
     /** GET; bij een tijdelijke serverfout (5xx) wordt het na een korte pauze nog één keer geprobeerd. */
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        // Oude forumlinks (http, www) eerst naar https://zeilersforum.nl; andere adressen weigert de client.
+        val req = Request.Builder().url(ForumParser.fixUrl(url)).header("User-Agent", USER_AGENT).build()
+        val epoch = sessionEpoch.get()
         repeat(2) { attempt ->
             val html = oneAtATimeAfterQuiet {
                 client.newCall(req).execute().use { resp ->
                     when {
-                        resp.isSuccessful -> resp.body.string().also(::noteSession)
+                        resp.isSuccessful -> resp.body.string().also { checkEpoch(epoch); noteSession(it) }
                         resp.code < 500 || attempt == 1 -> throw IOException("Server gaf ${resp.code}")
                         else -> null
                     }
@@ -192,11 +194,14 @@ class ForumRepository(
 
     /** POST; geeft de HTML en de uiteindelijke URL (na doorverwijzingen) terug. */
     private suspend fun postWithUrl(url: String, body: okhttp3.RequestBody): Pair<String, String> = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Referer", url).post(body).build()
+        val target = ForumParser.fixUrl(url)
+        val req = Request.Builder().url(target).header("User-Agent", USER_AGENT).header("Referer", target).post(body).build()
+        val epoch = sessionEpoch.get()
         oneAtATimeAfterQuiet {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful && resp.code !in 300..399) throw IOException("Server gaf ${resp.code}")
                 val html = resp.body.string()
+                checkEpoch(epoch)
                 noteSession(html)
                 html to resp.request.url.toString()
             }
@@ -367,6 +372,8 @@ class ForumRepository(
             ?: ForumParser.loginForm(get("$BASE/"))
             ?: throw ForumException("Inlogformulier niet gevonden op de website")
         hidden["return"] = cbReturn(landing)
+        // Het wachtwoord gaat alleen naar het forum, ook als de pagina een ander adres zou noemen.
+        val safeAction = ForumUrls.formAction(action, "$BASE/index.php/cb-login")
         val form = FormBody.Builder().apply {
             hidden.forEach { (k, v) -> add(k, v) }
             add("username", username.trim())
@@ -374,7 +381,7 @@ class ForumRepository(
             add("remember", "yes")
             add("Submit", "")
         }.build()
-        val (result, finalUrl) = postWithUrl(action, form)
+        val (result, finalUrl) = postWithUrl(safeAction, form)
         val ok = ForumParser.isLoggedIn(result) || ForumParser.isLoggedIn(get("$BASE/"))
         if (!ok) {
             _loggedIn.value = false
@@ -452,7 +459,23 @@ class ForumRepository(
         }
     }
 
+    /**
+     * Telt op bij elk uitloggen. Een antwoord van een verzoek dat vóór het uitloggen vertrok, wordt daarna
+     * genegeerd: het kan de ingelogde status, de avatar of de opgeslagen pagina's niet terugzetten
+     * (veiligheidsreview 3.1.0, M-05).
+     */
+    private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Gooit als er sinds [epoch] is uitgelogd; dan mag dit antwoord niets meer bijwerken. */
+    private fun checkEpoch(epoch: Int) {
+        if (sessionEpoch.get() != epoch) throw IOException("Uitgelogd tijdens het ophalen")
+    }
+
     fun logout() {
+        sessionEpoch.incrementAndGet()
+        // Vooruit ophalen stoppen en wat al klaarstond vergeten.
+        topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
+        prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
         cookies.clear()
         pageCache?.clear()
         credentials.clear()
