@@ -224,14 +224,20 @@ class ForumRepository(
         error("onbereikbaar")
     }
 
-    private suspend fun post(url: String, body: okhttp3.RequestBody): String = postWithUrl(url, body).first
+    private suspend fun post(url: String, body: okhttp3.RequestBody, epoch: Int = session.current()): String =
+        postWithUrl(url, body, epoch).first
 
-    /** POST; geeft de HTML en de uiteindelijke URL (na doorverwijzingen) terug. */
-    private suspend fun postWithUrl(url: String, body: okhttp3.RequestBody): Pair<String, String> = withContext(Dispatchers.IO) {
+    /**
+     * POST; geeft de HTML en de uiteindelijke URL (na doorverwijzingen) terug. [epoch]: de sessie waarin het formulier
+     * is opgehaald; hoort dat bij een eerdere sessie, dan wordt er niets verstuurd.
+     */
+    private suspend fun postWithUrl(url: String, body: okhttp3.RequestBody, epoch: Int = session.current()): Pair<String, String> = withContext(Dispatchers.IO) {
         val target = ForumParser.fixUrl(url)
         val req = Request.Builder().url(target).header("User-Agent", USER_AGENT).header("Referer", target).post(body).build()
-        val epoch = session.current()
+        checkEpoch(epoch)
         oneAtATimeAfterQuiet {
+            // Vlak vóór het versturen, ook na wachten in de rij: een wijziging op het forum is niet terug te draaien.
+            checkEpoch(epoch)
             session.during(epoch) { client.newCall(req).execute() }.use { resp ->
                 if (!resp.isSuccessful && resp.code !in 300..399) throw IOException("Server gaf ${resp.code}")
                 val html = resp.body.string()
@@ -449,7 +455,7 @@ class ForumRepository(
             add("remember", "yes")
             add("Submit", "")
         }.build()
-        val (result, finalUrl) = postWithUrl(safeAction, form)
+        val (result, finalUrl) = postWithUrl(safeAction, form, epoch)
         val ok = ForumParser.isLoggedIn(result) || ForumParser.isLoggedIn(get("$BASE/"))
         if (!ok) {
             _loggedIn.value = false
@@ -643,12 +649,15 @@ class ForumRepository(
 
     private suspend fun fetchPm(id: String, box: PmBox): PmMessage {
         val url = pmUrl(id, box)
-        return memberPage(url) { ForumParser.parsePm(it, url) }
+        val epoch = session.current()
+        val m = memberPage(url, epoch) { ForumParser.parsePm(it, url) }
+        return m.copy(replyForm = m.replyForm?.copy(session = epoch))
     }
 
     suspend fun pmNewForm(): PostForm {
         val url = "$PM_URL?task=new"
-        return memberPage(url) { ForumParser.pmNewForm(it, url) }
+        val epoch = session.current()
+        return memberPage(url, epoch) { ForumParser.pmNewForm(it, url) }.copy(session = epoch)
     }
 
     /** Verstuurt een privébericht. [toName] alleen bij een nieuw bericht (bij beantwoorden staat de ontvanger in het formulier). */
@@ -662,8 +671,8 @@ class ForumRepository(
             addFormDataPart("addccinfo", "1")
             addFormDataPart("reply", "Verstuur")
         }.build()
-        val epoch = session.current()
-        val (html, finalUrl) = postWithUrl(form.postUrl, body)
+        val epoch = form.session ?: session.current()
+        val (html, finalUrl) = postWithUrl(form.postUrl, body, epoch)
         dumpAuto("pm_na_versturen", html, finalUrl)
         parsed(html, finalUrl, epoch) { ForumParser.pmSendResult(it, text) }?.let { throw ForumException(it) }
     }
@@ -725,8 +734,9 @@ class ForumRepository(
     // naar de gewone pagina, zodat de meldingen van de site ("Bericht succesvol …") gewoon werken.
 
     suspend fun replyForm(replyUrl: String, topicTitle: String): ReplyForm {
+        val epoch = session.current()
         val html = forumPage(replyUrl)
-        return withContext(Dispatchers.Default) { ForumParser.replyForm(html, replyUrl, topicTitle) }
+        return withContext(Dispatchers.Default) { ForumParser.replyForm(html, replyUrl, topicTitle) }.copy(session = epoch)
     }
 
     /**
@@ -740,9 +750,10 @@ class ForumRepository(
 
     /** Bewerkformulier van een eigen bericht (link "Bewerk"), met de huidige tekst. */
     suspend fun editForm(editUrl: String): PostForm {
+        val epoch = session.current()
         val html = forumPage(editUrl)
         dumpAuto("bewerken", html, editUrl)
-        return withContext(Dispatchers.Default) { ForumParser.postForm(html, editUrl, "") }
+        return withContext(Dispatchers.Default) { ForumParser.postForm(html, editUrl, "") }.copy(session = epoch)
     }
 
     /**
@@ -769,6 +780,7 @@ class ForumRepository(
      * [reason] komt als onderwerp bij de moderators binnen, [text] als toelichting.
      */
     suspend fun reportPost(reportUrl: String, reason: String, text: String) {
+        val epoch = session.current()
         val html = getAsMember(reportUrl)
         if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
         val (action, fields) = withContext(Dispatchers.Default) { ForumParser.reportForm(html, reportUrl) }
@@ -778,16 +790,17 @@ class ForumRepository(
             add("reason", reason)
             add("text", text)
         }.build()
-        val result = post(action, body)
+        val result = post(action, body, epoch)
         dumpAuto("na_melden", result, action)
         ForumParser.reportError(result)?.let { throw ForumException(it) }
     }
 
     /** Formulier voor een nieuw onderwerp, via de link "Nieuw onderwerp" van een categorie. */
     suspend fun newTopicForm(createUrl: String): PostForm {
+        val epoch = session.current()
         val html = forumPage(createUrl)
         if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
-        return withContext(Dispatchers.Default) { ForumParser.postForm(html, createUrl, "") }
+        return withContext(Dispatchers.Default) { ForumParser.postForm(html, createUrl, "") }.copy(session = epoch)
     }
 
     /** Start een nieuw onderwerp; geeft de URL van het nieuwe onderwerp terug (als bekend). */
@@ -816,8 +829,8 @@ class ForumRepository(
                 addFormDataPart("kattachment${i + 1}", img.fileName, img.bytes.toRequestBody(img.mimeType.toMediaType()))
             }
         }.build()
-        val epoch = session.current()
-        val (result, finalUrl) = postWithUrl(form.postUrl, body)
+        val epoch = form.session ?: session.current()
+        val (result, finalUrl) = postWithUrl(form.postUrl, body, epoch)
         dumpAuto("na_versturen", result, finalUrl)
         if (!succeeded(result)) {
             throw ForumException(ForumParser.pageError(result) ?: "Bericht niet geplaatst")

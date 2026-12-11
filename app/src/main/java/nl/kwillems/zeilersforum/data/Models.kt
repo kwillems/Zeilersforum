@@ -90,6 +90,11 @@ data class PostForm(
     val attachments: List<FormAttachment> = emptyList(),
     /** De smileys van het forum (uit de smileybalk van het formulier), met hun code. */
     val smileys: List<Smiley> = emptyList(),
+    /**
+     * Sessie waarin het formulier is opgehaald. Versturen gebeurt alleen in diezelfde sessie: wie intussen uitlogt of
+     * van account wisselt, kan het niet meer namens het nieuwe account versturen (zoals in de iOS-app).
+     */
+    val session: Int? = null,
 )
 
 /** Smiley van het forum: [code] (bijv. ":laugh:") en het plaatje. */
