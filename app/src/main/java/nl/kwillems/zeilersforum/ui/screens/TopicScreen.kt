@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewList
@@ -365,7 +366,7 @@ fun TopicScreen(
                             DropdownMenuItem(
                                 text = { Text("Openen in browser") },
                                 leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) },
-                                onClick = { menu = false; nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, vm.webUrl) },
+                                onClick = { menu = false; nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, vm.webUrl, inBrowser = true) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Delen") },
@@ -427,6 +428,7 @@ fun TopicScreen(
                         PostCard(
                             post = post,
                             loadImages = autoLoad,
+                            shareLink = vm.postLink(post.id),
                             canQuote = state.loggedIn && state.replyUrl != null,
                             onQuote = {
                                 val quote = "[quote=\"${post.author}\" post=${post.id}]${post.plainText}[/quote]\n"
@@ -553,6 +555,8 @@ private fun PostCard(
     onReport: (() -> Unit)? = null,
     /** Schrijver negeert (true) of niet meer (false); null bij je eigen berichten. */
     onIgnore: ((Boolean) -> Unit)? = null,
+    /** Link naar dit bericht (pagina + berichtnummer), om te delen; null als de pagina niet bekend is. */
+    shareLink: String? = null,
     /** Schrijver wordt genegeerd: bericht ingeklapt, met een knop om het toch te tonen. */
     ignored: Boolean = false,
     /** Alle leden die je negeert (kleine letters), voor citaten in dit bericht. */
@@ -716,6 +720,12 @@ private fun PostCard(
                             text = { Text("Kopieer tekst") },
                             leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                             onClick = { postMenu = false; nl.kwillems.zeilersforum.ui.components.copyToClipboard(menuCtx, post.plainText, "Bericht") },
+                        )
+                        // Link naar precies dit bericht, meteen op het klembord (zonder deelscherm), om te plakken.
+                        if (shareLink != null) DropdownMenuItem(
+                            text = { Text("Kopieer link naar dit bericht") },
+                            leadingIcon = { Icon(Icons.Filled.Link, null) },
+                            onClick = { postMenu = false; nl.kwillems.zeilersforum.ui.components.copyToClipboard(menuCtx, shareLink, "Link") },
                         )
                         if (onReport != null) DropdownMenuItem(
                             text = { Text("Melden aan moderators") },

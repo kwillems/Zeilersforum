@@ -29,12 +29,13 @@ object ForumLinks {
     fun isSafe(url: String): Boolean = ForumUrls.isSafeLink(url)
 
     /** Opent een pagina in de browser (of, bij een forumlink, in de app zelf). Andere soorten adressen niet. */
-    fun open(ctx: Context, url: String): Boolean {
+    /** [inBrowser]: ook een forumonderwerp in de browser openen ("Openen in browser" in het menu van een onderwerp). */
+    fun open(ctx: Context, url: String, inBrowser: Boolean = false): Boolean {
         if (!isSafe(url)) return false
         // Een onderwerp op het forum: rechtstreeks naar de app zelf. Android stuurt zo'n link anders naar de browser,
         // omdat de site (nog) niet bevestigt dat de app erbij hoort (App Links). Zelfde regels als een link van
         // buiten: alleen onderwerpen, alleen "start" en een berichtnummer (MainActivity, ForumUrls.deepLink).
-        ForumUrls.deepLink(url)?.let { topic ->
+        if (!inBrowser) ForumUrls.deepLink(url)?.let { topic ->
             val inApp = Intent(Intent.ACTION_VIEW, topic.toUri()).setPackage(ctx.packageName)
             if (runCatching { ctx.startActivity(inApp) }.isSuccess) return true
         }
