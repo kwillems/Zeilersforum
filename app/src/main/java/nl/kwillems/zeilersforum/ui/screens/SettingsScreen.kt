@@ -388,6 +388,12 @@ fun SettingsScreen(app: ZfApp, onBack: () -> Unit, onLogin: () -> Unit) {
                 modifier = if (updateAvailable) Modifier.selectable(selected = false, role = Role.Button, onClick = { app.storeUpdates.openStore(storeCtx) }) else Modifier,
             )
             if (BuildConfig.DEBUG) {
+                var auto by remember { mutableStateOf(app.forum.debugDumpAuto) }
+                ListItem(
+                    headlineContent = { Text("Test: pagina's onderweg bewaren") },
+                    supportingContent = { Text("Onderwerp, bewerken en versturen, weggepoetst, in de app-map (debug). Standaard uit.") },
+                    trailingContent = { androidx.compose.material3.Switch(checked = auto, onCheckedChange = { auto = it; app.forum.debugDumpAuto = it }) },
+                )
                 ListItem(
                     headlineContent = { Text("Test: privéberichtpagina's bewaren") },
                     supportingContent = { Text(debugResult ?: "Bewaart de opbouw van postvak in, verzonden en nieuw bericht (lange teksten weggepoetst)") },

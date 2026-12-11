@@ -101,8 +101,21 @@ class ForumRepository(
         }.getOrNull()?.let { a -> session.ifCurrent(epoch) { setAvatar(a) } }
     }
 
-    /** Alleen in de testversie: bewaart opgehaalde HTML lokaal om de opbouw van de site te bekijken. */
+    /** Alleen in de ontwikkelversie: bewaart opgehaalde HTML lokaal om de opbouw van de site te bekijken. */
     var debugDump: ((name: String, html: String) -> Unit)? = null
+
+    /**
+     * Alleen in de ontwikkelversie, en alleen als je het in de instellingen aanzet: ook onderweg pagina's bewaren
+     * (onderwerp, bewerken, versturen). Standaard uit (hertoets 3).
+     */
+    @Volatile var debugDumpAuto = false
+
+    /** Een testkopie onderweg: alleen als [debugDumpAuto] aan staat, en altijd weggepoetst. */
+    private suspend fun dumpAuto(name: String, html: String, url: String) {
+        val dump = debugDump ?: return
+        if (!debugDumpAuto) return
+        dump(name, withContext(Dispatchers.Default) { redact(html, url) })
+    }
 
     /**
      * Alleen testversie: haalt pagina's op en bewaart ze lokaal met weggepoetste lange teksten,
@@ -124,6 +137,10 @@ class ForumRepository(
             ?.selectFirst("input[name=arcmes[]]")?.attr("value")?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Poetst een pagina weg voor een testkopie: lange teksten, beveiligingstokens en verborgen velden, en je eigen
+     * gebruikersnaam (hertoets 3). De opbouw van de site blijft zichtbaar, de inhoud niet.
+     */
     private fun redact(html: String, url: String): String {
         val doc = org.jsoup.Jsoup.parse(html, url)
         doc.select("script, style").remove()
@@ -132,12 +149,20 @@ class ForumRepository(
             if (node is org.jsoup.nodes.Element) {
                 for (attr in listOf("title", "alt", "value", "content")) {
                     val v = node.attr(attr)
-                    if (v.length > 30 && !(node.tagName() == "input" && node.attr("type") == "hidden")) node.attr(attr, "[tekst]")
+                    if (v.length > 30) node.attr(attr, "[tekst]")
                 }
             }
         }
+        // Verborgen velden: tokens (ook als naam, zoals bij Joomla) en lange waarden weg; korte vaste waarden
+        // (option, view, task) blijven, die zijn nodig om de opbouw te begrijpen.
+        doc.select("input[type=hidden]").forEach { input ->
+            if (Regex("[0-9a-f]{32}").matches(input.attr("name"))) input.attr("name", "[token]")
+            if (input.attr("value").length > 20 || input.attr("name").contains("security", true)) input.attr("value", "[verborgen]")
+        }
         doc.select("textarea").forEach { it.text("") }
-        return doc.outerHtml()
+        val out = doc.outerHtml()
+        val me = _username.value
+        return if (me.isNullOrBlank()) out else out.replace(me, "[gebruiker]")
     }
 
     // ---------- HTTP ----------
@@ -377,7 +402,7 @@ class ForumRepository(
             store(url, html, epoch)
             if (page.page >= page.totalPages) store(lastPageKey(url), html, epoch)
         }
-        debugDump?.invoke(if (page.loggedIn) "topic_ingelogd" else "topic_gast", html)
+        dumpAuto(if (page.loggedIn) "topic_ingelogd" else "topic_gast", html, url)
         return page
     }
 
@@ -712,7 +737,7 @@ class ForumRepository(
     /** Bewerkformulier van een eigen bericht (link "Bewerk"), met de huidige tekst. */
     suspend fun editForm(editUrl: String): PostForm {
         val html = forumPage(editUrl)
-        debugDump?.invoke("bewerken", withContext(Dispatchers.Default) { redact(html, editUrl) })
+        dumpAuto("bewerken", html, editUrl)
         return withContext(Dispatchers.Default) { ForumParser.postForm(html, editUrl, "") }
     }
 
@@ -730,7 +755,7 @@ class ForumRepository(
     /** Verwijdert een eigen bericht via de link "Verwijder" (bevat het beveiligingstoken van de site). */
     suspend fun deletePost(deleteUrl: String) {
         val html = getAsMember(deleteUrl, landHere = false)
-        debugDump?.invoke("verwijderd", withContext(Dispatchers.Default) { redact(html, deleteUrl) })
+        dumpAuto("verwijderd", html, deleteUrl)
         if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
         ForumParser.deleteError(html)?.let { throw ForumException(it) }
     }
@@ -750,7 +775,7 @@ class ForumRepository(
             add("text", text)
         }.build()
         val result = post(action, body)
-        debugDump?.invoke("na_melden", withContext(Dispatchers.Default) { redact(result, action) })
+        dumpAuto("na_melden", result, action)
         ForumParser.reportError(result)?.let { throw ForumException(it) }
     }
 
@@ -789,7 +814,7 @@ class ForumRepository(
         }.build()
         val epoch = session.current()
         val (result, finalUrl) = postWithUrl(form.postUrl, body)
-        debugDump?.invoke("na_versturen", withContext(Dispatchers.Default) { redact(result, finalUrl) })
+        dumpAuto("na_versturen", result, finalUrl)
         if (!succeeded(result)) {
             throw ForumException(ForumParser.pageError(result) ?: "Bericht niet geplaatst")
         }
