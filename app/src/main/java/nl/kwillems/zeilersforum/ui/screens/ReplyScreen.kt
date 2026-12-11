@@ -377,22 +377,35 @@ class ReplyViewModel(
 
         /**
          * Verkleint de foto tot max. 1024 px (het forum verkleint zelf ook tot 1024), draait hem rechtop en maakt
-         * er een JPEG van. De foto wordt eerst begrensd ingelezen (hooguit 50 MB, ook als de grootte onbekend is),
-         * en pas daarna aan de decoder en de EXIF-lezer gegeven.
+         * er een JPEG van. De foto wordt eerst begrensd naar een tijdelijk bestand geschreven (hooguit 50 MB, ook als
+         * de grootte onbekend is), en pas daarna aan de decoder en de EXIF-lezer gegeven.
          */
         fun compress(context: Context, uri: Uri): ByteArray {
-            val data = context.contentResolver.openInputStream(uri)?.use { nl.kwillems.zeilersforum.data.readAtMost(it, MAX_PHOTO_BYTES) }
-                ?: error("Foto is te groot (max. ${MAX_PHOTO_BYTES / 1_000_000} MB) of kon niet worden gelezen")
+            // Eerst begrensd naar een tijdelijk bestand (niet in het geheugen; hertoets 3), dan vanaf dat bestand
+            // verkleinen. Het tijdelijke bestand gaat daarna altijd weg.
+            val tmp = java.io.File.createTempFile("foto", ".tmp", context.cacheDir)
+            try {
+                val ok = context.contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().use { out -> nl.kwillems.zeilersforum.data.copyAtMost(input, out, MAX_PHOTO_BYTES) }
+                } ?: false
+                if (!ok) error("Foto is te groot (max. ${MAX_PHOTO_BYTES / 1_000_000} MB) of kon niet worden gelezen")
+                return compressFile(tmp)
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        private fun compressFile(file: java.io.File): ByteArray {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+            BitmapFactory.decodeFile(file.path, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("Foto kon niet worden gelezen")
             if (bounds.outWidth.toLong() * bounds.outHeight > MAX_PHOTO_PIXELS) error("Foto is te groot")
             var sample = 1
             while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-            var bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            var bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: error("Foto kon niet worden gelezen")
             val rotation = runCatching {
-                when (ExifInterface(java.io.ByteArrayInputStream(data)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                     ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                     ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                     ExifInterface.ORIENTATION_ROTATE_270 -> 270f

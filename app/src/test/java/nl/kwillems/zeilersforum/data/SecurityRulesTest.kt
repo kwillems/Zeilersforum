@@ -31,8 +31,8 @@ class SecurityRulesTest {
             ForumUrls.deepLink("http://www.zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y"),
         )
         assertEquals(
-            "https://zeilersforum.nl/index.php/forum-125/1-x?start=25#123",
-            ForumUrls.deepLink("https://zeilersforum.nl/index.php/forum-125/1-x?start=25#123"),
+            "https://zeilersforum.nl/index.php/forum-125/fotoboek/1-x?start=25#123",
+            ForumUrls.deepLink("https://zeilersforum.nl/index.php/forum-125/fotoboek/1-x?start=25#123"),
         )
         for (bad in listOf(
             "https://example.com/index.php/forum-125/1-x",
@@ -42,8 +42,22 @@ class SecurityRulesTest {
             "https://zeilersforum.nl/administrator/",
             "javascript:alert(1)",
             "file:///data/data/x",
+            // Hertoets 3: alleen onderwerpen om te lezen, geen acties of andere pagina's.
+            "https://zeilersforum.nl/index.php/privateberichten?task=restore&messageid=5",
+            "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y/reply",
+            "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x",
+            "https://zeilersforum.nl/index.php/cb-logout",
             null,
         )) assertNull(bad.toString(), ForumUrls.deepLink(bad))
+        // Andere parameters gaan weg; alleen de pagina (start) en een berichtnummer blijven.
+        assertEquals(
+            "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y?start=25#1712097",
+            ForumUrls.deepLink("https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y?task=delete&start=25&id=9#1712097"),
+        )
+        assertEquals(
+            "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y/unread",
+            ForumUrls.deepLink("https://zeilersforum.nl/index.php/forum-hoofdmenu-37/82-x/611296-y/unread?x=1#abc"),
+        )
     }
 
     @Test fun loginFormOnlyToTheForum() {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -176,10 +177,12 @@ class ForumRepository(
     }
 
     /** GET; bij een tijdelijke serverfout (5xx) wordt het na een korte pauze nog één keer geprobeerd. */
-    private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
+    private suspend fun get(url: String, sessionEpoch: Int = session.current()): String = withContext(Dispatchers.IO) {
         // Oude forumlinks (http, www) eerst naar https://zeilersforum.nl; andere adressen weigert de client.
         val req = Request.Builder().url(ForumParser.fixUrl(url)).header("User-Agent", USER_AGENT).build()
-        val epoch = session.current()
+        val epoch = sessionEpoch
+        // Hoort het verzoek bij een eerdere sessie (bijvoorbeeld een uitgestelde actie), dan niet versturen.
+        checkEpoch(epoch)
         repeat(2) { attempt ->
             val html = oneAtATimeAfterQuiet {
                 session.during(epoch) { client.newCall(req).execute() }.use { resp ->
@@ -247,7 +250,11 @@ class ForumRepository(
     /** Per account apart, zodat je na uitloggen niet ziet wat alleen voor leden is. */
     private fun cacheKey(url: String) = (_username.value ?: "-") + "|" + url.substringBefore('#')
 
-    /** Bewaart een pagina, maar alleen als er sinds het ophalen ([epoch]) niet is uitgelogd (hertoets M-05). */
+    /**
+     * Bewaart een pagina, maar alleen als er sinds het ophalen ([epoch]) niet is uitgelogd (hertoets M-05).
+     * Ook ledenpagina's (zoals het Clubhuis) worden bewaard: versleuteld, per account, gewist bij uitloggen, niet in
+     * de back-up, en hooguit 50 MB en 30 dagen (zie [PageCache]). Bewuste keuze (hertoets 3).
+     */
     private suspend fun store(url: String, html: String, epoch: Int) {
         val cache = pageCache ?: return
         withContext(Dispatchers.IO) { session.ifCurrent(epoch) { cache.put(cacheKey(url), html) } }
@@ -313,6 +320,12 @@ class ForumRepository(
     private val pmPrefetch = Prefetched<PmMessage>()
 
     // ---------- Eerste ongelezen bericht ----------
+
+    /**
+     * Wordt aangeroepen (onder het sessieslot) als een sessie eindigt: bij uitloggen en bij wisselen van account.
+     * De app wist dan ook de opgeslagen foto's en breekt lopende foto-verzoeken af (hertoets 3).
+     */
+    @Volatile var onSessionWipe: (() -> Unit)? = null
 
     /** Zonder doorverwijzingen te volgen (ook niet die van [ForumRedirects]). */
     private val noRedirects by lazy {
@@ -388,6 +401,8 @@ class ForumRepository(
                 topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
                 prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
                 pageCache?.clear()
+                posted = null
+                onSessionWipe?.invoke()
             }
         }
         // Wordt er uitgelogd terwijl deze inlog loopt, dan bewaart hij aan het eind niets (review 3).
@@ -496,25 +511,46 @@ class ForumRepository(
     }
 
     /**
-     * Ook op het forum zelf uitloggen, zodat de sessie en het "onthoud mij"-token daar ongeldig worden (review 3).
-     * Hooguit een paar seconden; lukt het niet (geen internet, geen formulier), dan gaat het uitloggen in de app
-     * gewoon door. true = het forum ziet je daarna als gast.
+     * Uitloggen, in twee stappen (review 3, hertoets 3):
+     * 1. meteen alles op het toestel wissen ([logout]), zodat de app direct uitgelogd is;
+     * 2. daarna, met een kopie van de cookies van zojuist, ook op het forum uitloggen, zodat de sessie en het
+     *    "onthoud mij"-token daar ongeldig worden. Met een harde grens van 6 seconden; lukt het niet, dan blijft
+     *    het bij stap 1.
+     * Geeft terug wat er op het forum gebeurde: "gelukt" alleen als het forum daarna het inlogformulier toont.
      */
-    suspend fun logoutOnServer(): Boolean = logoutOnServerDetail() == "gelukt"
+    suspend fun logoutEverywhere(): String {
+        val hadSession = _loggedIn.value || credentials.has()
+        val snapshot = cookies.snapshot()
+        logout()
+        if (!hadSession || snapshot.isEmpty()) return "niet ingelogd"
+        return withContext(Dispatchers.IO) { runCatching { logoutOnServer(snapshot) }.getOrElse { "fout: " + it.javaClass.simpleName } }
+    }
 
-    /** Als [logoutOnServer], met wat er gebeurde (voor de testversie): gelukt, of waarom niet. */
-    suspend fun logoutOnServerDetail(): String {
-        if (!_loggedIn.value && !credentials.has()) return "niet ingelogd"
-        return kotlinx.coroutines.withTimeoutOrNull(6_000) {
-            runCatching {
-                val (action, fields) = ForumParser.logoutForm(get(LOGIN_FORM_URL))
-                    ?: ForumParser.logoutForm(get("$BASE/"))
-                    ?: return@runCatching "geen uitlogformulier gevonden"
-                val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-                val (result, _) = postWithUrl(ForumUrls.formAction(action, "$BASE/index.php/cb-login"), form)
-                if (ForumParser.isLoggedIn(result)) "verstuurd, maar nog ingelogd" else "gelukt"
-            }.getOrElse { "fout: " + it.javaClass.simpleName }
-        } ?: "te traag"
+    /** Stap 2 van [logoutEverywhere]: een eigen, kortlevende verbinding met alleen de kopie van de cookies. */
+    private fun logoutOnServer(snapshot: List<Cookie>): String {
+        val jar = object : okhttp3.CookieJar {
+            private val list = snapshot.toMutableList()
+            @Synchronized override fun loadForRequest(url: okhttp3.HttpUrl) = list.filter { it.matches(url) }
+            @Synchronized override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<Cookie>) {
+                for (c in cookies) { list.removeAll { it.name == c.name && it.domain == c.domain && it.path == c.path }; list += c }
+            }
+        }
+        // Dezelfde regels als de forumverbinding (alleen het forum, doorverwijzingen gecontroleerd, 10 MB), maar
+        // met de kopie van de cookies en een harde tijdsgrens voor het geheel.
+        val http = client.newBuilder().cookieJar(jar).callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
+        fun fetch(req: Request): String = http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("Server gaf ${resp.code}")
+            resp.body.string()
+        }
+        val page = fetch(Request.Builder().url(LOGIN_FORM_URL).header("User-Agent", USER_AGENT).build())
+        val (action, fields) = ForumParser.logoutForm(page) ?: return "geen uitlogformulier gevonden"
+        val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+        val target = ForumUrls.formAction(action, "$BASE/index.php/cb-login")
+        val result = fetch(Request.Builder().url(target).header("User-Agent", USER_AGENT).header("Referer", LOGIN_FORM_URL).post(form).build())
+        // Alleen "gelukt" als het forum ons daarna duidelijk als gast ziet: het inlogformulier staat er weer.
+        val after = if (ForumParser.loginForm(result) != null) result
+            else fetch(Request.Builder().url(LOGIN_FORM_URL).header("User-Agent", USER_AGENT).build())
+        return if (ForumParser.loginForm(after) != null && !ForumParser.isLoggedIn(after)) "gelukt" else "verstuurd, maar niet bevestigd"
     }
 
     /**
@@ -535,6 +571,8 @@ class ForumRepository(
             _loggedIn.value = false
             _pmUnread.value = null
             setAvatar(null)
+            posted = null
+            onSessionWipe?.invoke()
         }
     }
 
@@ -544,11 +582,12 @@ class ForumRepository(
      * Een pagina waarvoor je ingelogd moet zijn, één keer ingelezen (op de achtergrond); logt zo nodig
      * eerst automatisch in. [parse] haalt de inhoud uit het ingelezen document.
      */
-    private suspend fun <T> memberPage(url: String, parse: (org.jsoup.nodes.Document) -> T): T {
-        val epoch = session.current()
-        suspend fun load() = withContext(Dispatchers.Default) { ForumParser.document(get(url), url) }
+    private suspend fun <T> memberPage(url: String, epoch: Int = session.current(), parse: (org.jsoup.nodes.Document) -> T): T {
+        suspend fun load() = withContext(Dispatchers.Default) { ForumParser.document(get(url, epoch), url) }
         var doc = load()
         if (!ForumParser.isLoggedIn(doc)) {
+            // Een actie die bij een eerdere sessie hoort, logt niet opnieuw in met het huidige account.
+            checkEpoch(epoch)
             if (tryAutoLogin() !is Relogin.Done) throw NotLoggedInException()
             doc = load()
         }
@@ -603,10 +642,17 @@ class ForumRepository(
         parsed(html, finalUrl, epoch) { ForumParser.pmSendError(it, text) }?.let { throw ForumException(it) }
     }
 
-    suspend fun pmDelete(id: String, box: PmBox) {
+    /** Het huidige sessienummer, om een uitgestelde actie aan dit account te koppelen (hertoets 3). */
+    fun currentSession(): Int = session.current()
+
+    /**
+     * Verwijdert een privébericht. [sessionEpoch]: de sessie waarin het verwijderen werd gepland (vegen, met
+     * "Ongedaan maken"). Is er sindsdien uitgelogd of van account gewisseld, dan gaat er niets naar het forum.
+     */
+    suspend fun pmDelete(id: String, box: PmBox, sessionEpoch: Int = session.current()) {
         val url = if (box == PmBox.INBOX) "$PM_URL?task=delete&messageid=$id&ret=top"
         else "$PM_URL?task=deletefromoutbox&messageid=$id&limit=20&start=0"
-        memberPage(url) { }
+        memberPage(url, sessionEpoch) { }
     }
 
     fun hasCredentials() = credentials.has()
@@ -630,11 +676,12 @@ class ForumRepository(
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Accept", "application/json")
             .post(body).build()
+        val epoch = session.current()
         suspend fun ask() = withContext(Dispatchers.IO) {
             oneAtATimeAfterQuiet {
-                client.newCall(req).execute().use { resp ->
+                session.during(epoch) { client.newCall(req).execute() }.use { resp ->
                     if (!resp.isSuccessful) throw IOException("Server gaf ${resp.code}")
-                    resp.body.string()
+                    resp.body.string().also { checkEpoch(epoch) }
                 }
             }
         }
@@ -768,7 +815,7 @@ class ForumRepository(
             ?: page.posts.maxByOrNull { it.id.toLongOrNull() ?: 0L }?.id
         store(finalUrl, html, epoch)
         if (page.page >= page.totalPages) store(lastPageKey(finalUrl), html, epoch)
-        posted = Posted(ForumParser.baseTopicUrl(finalUrl), page, focus)
+        session.ifCurrent(epoch) { posted = Posted(ForumParser.baseTopicUrl(finalUrl), page, focus) }
     }
 
     /** Het resultaat van het laatste versturen voor dit onderwerp, één keer; anders null. */

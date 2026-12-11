@@ -74,6 +74,10 @@ class PersistentCookieJar internal constructor(
         return cookies.filter { it.matches(url) }
     }
 
+    /** Kopie van de huidige cookies, om na het lokaal uitloggen nog op het forum uit te kunnen loggen. */
+    @Synchronized
+    fun snapshot(): List<Cookie> = cookies.toList()
+
     @Synchronized
     fun clear() {
         cookies.clear()

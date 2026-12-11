@@ -30,17 +30,31 @@ object ForumUrls {
     fun isForum(url: String): Boolean = url.toHttpUrlOrNull()?.let(::isForum) == true
 
     /**
-     * Een link van buiten (Chrome, een andere app) die in de app mag openen: http(s), het forum zelf, zonder
-     * gebruikersnaam in het adres, en een pagina van het forum (/index.php/…). Anders null.
+     * Een link van buiten (Chrome, een andere app, een link in een bericht) die in de app mag openen: http(s), het
+     * forum zelf, zonder gebruikersnaam in het adres, en alleen een **onderwerp** om te lezen
+     * (/index.php/forum-…/…/123-titel, eventueel /unread). Van het adres blijven alleen ?start= (de pagina) en een
+     * berichtnummer als #anker over; andere parameters gaan weg. Zo kan een link de app niet met jouw inlog een
+     * actie laten uitvoeren, zoals een privébericht verplaatsen (hertoets 3). Anders null.
      * Geeft het adres terug als https://zeilersforum.nl/…, zoals de app het gebruikt.
      */
     fun deepLink(raw: String?): String? {
         val u = raw?.toHttpUrlOrNull() ?: return null
         if (u.scheme != "http" && u.scheme != "https") return null
         if (!isForumHost(u.host) || u.username.isNotEmpty() || u.password.isNotEmpty() || u.port != HttpUrl.defaultPort(u.scheme)) return null
-        if (!u.encodedPath.startsWith("/index.php/")) return null
-        return u.newBuilder().scheme("https").host(HOST).port(443).build().toString()
+        val segs = u.pathSegments.filter { it.isNotEmpty() }
+        if (segs.size < 3 || segs[0] != "index.php" || !segs[1].startsWith("forum-")) return null
+        val topic = if (segs.last() == "unread") segs.dropLast(1) else segs
+        if (topic.size < 4 || !TOPIC_SEGMENT.matches(topic.last())) return null
+        val start = u.queryParameter("start")?.takeIf { s -> s.isNotEmpty() && s.all(Char::isDigit) }
+        val anchor = u.fragment?.takeIf { f -> f.isNotEmpty() && f.all(Char::isDigit) }
+        return HttpUrl.Builder().scheme("https").host(HOST).port(443).encodedPath(u.encodedPath)
+            .apply { if (start != null) addQueryParameter("start", start) }
+            .fragment(anchor)
+            .build().toString()
     }
+
+    /** Het laatste deel van het adres van een onderwerp: nummer, streepje, titel ("611296-winterklaar-maken"). */
+    private val TOPIC_SEGMENT = Regex("""\d+-[^/]*""")
 
     /** Het adres van een formulier (zoals inloggen) uit de pagina, maar alleen als het naar het forum gaat. */
     fun formAction(action: String, fallback: String): String = if (isForum(action)) action else fallback

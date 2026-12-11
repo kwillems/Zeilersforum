@@ -15,12 +15,20 @@ import javax.crypto.spec.GCMParameterSpec
  * Bewaart de laatst opgehaalde forumpagina's (ingepakt) in de cachemap van de app, zodat een
  * lijst of onderwerp meteen getoond kan worden terwijl de nieuwe versie wordt opgehaald.
  * Het forum zelf staat geen caching toe (no-store), daarom doet de app het zelf.
- * Geen privéberichten. Android mag de cachemap zelf leegmaken als het toestel ruimte nodig heeft.
+ * Geen privéberichten. Hooguit 300 pagina's, samen 50 MB, en hooguit 30 dagen oud (hertoets 3). Android mag de cachemap zelf leegmaken als het toestel ruimte nodig heeft.
  *
- * Versleuteld met AES-GCM (veiligheidsreview, extra): er kunnen pagina's uit het Clubhuis tussen zitten.
+ * Versleuteld met AES-GCM (veiligheidsreview, extra): ook ingelogde pagina's bevatten persoonlijke gegevens.
  * De sleutel komt van [key]; is die er niet (bijvoorbeeld in een test zonder sleutel), dan wordt niets bewaard.
  */
-class PageCache(private val dir: File, private val maxFiles: Int = 300, private val key: () -> SecretKey?) {
+class PageCache(
+    private val dir: File,
+    private val maxFiles: Int = 300,
+    /** Alle pagina's samen hooguit zoveel bytes (hertoets 3). */
+    private val maxBytes: Long = 50L * 1024 * 1024,
+    /** Een pagina wordt na zoveel tijd weggegooid (hertoets 3). */
+    private val maxAgeMillis: Long = 30L * 24 * 60 * 60 * 1000,
+    private val key: () -> SecretKey?,
+) {
 
     private fun file(name: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(name.toByteArray())
@@ -31,6 +39,7 @@ class PageCache(private val dir: File, private val maxFiles: Int = 300, private 
     fun get(name: String): String? = runCatching {
         val f = file(name)
         if (!f.exists()) return null
+        if (System.currentTimeMillis() - f.lastModified() > maxAgeMillis) { f.delete(); return null }
         val k = key() ?: return null
         val data = f.readBytes()
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -64,10 +73,19 @@ class PageCache(private val dir: File, private val maxFiles: Int = 300, private 
         dir.listFiles { f -> f.name.endsWith(".html.gz") }?.forEach { it.delete() }
     }
 
+    /** Oude pagina's weg, en daarna de oudste tot het aantal en de totale grootte weer binnen de grens zijn. */
     private fun prune() {
-        val files = dir.listFiles { f -> f.name.endsWith(EXT) } ?: return
-        if (files.size <= maxFiles) return
-        files.sortedBy { it.lastModified() }.take(files.size - maxFiles).forEach { it.delete() }
+        val now = System.currentTimeMillis()
+        val files = (dir.listFiles { f -> f.name.endsWith(EXT) } ?: return)
+            .filter { f -> if (now - f.lastModified() > maxAgeMillis) { f.delete(); false } else true }
+            .sortedBy { it.lastModified() }
+            .toMutableList()
+        var total = files.sumOf { it.length() }
+        while (files.isNotEmpty() && (files.size > maxFiles || total > maxBytes)) {
+            val oldest = files.removeAt(0)
+            total -= oldest.length()
+            oldest.delete()
+        }
     }
 
     private companion object {

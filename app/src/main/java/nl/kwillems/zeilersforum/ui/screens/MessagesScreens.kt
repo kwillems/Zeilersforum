@@ -122,17 +122,21 @@ class PmListViewModel(val app: ZfApp) : ViewModel() {
     private val _pending = MutableStateFlow<Set<String>>(emptySet())
     val pending: StateFlow<Set<String>> = _pending
     private var pendingBatch: List<Pair<String, PmBox>> = emptyList()
+    /** De sessie waarin [pendingBatch] werd gepland; na uitloggen of wisselen gaat die niet meer door (hertoets 3). */
+    private var pendingSession = 0
     private var pendingJob: Job? = null
 
     fun scheduleDelete(ids: List<String>, box: PmBox) {
         if (ids.isEmpty()) return
         commitPending() // een vorige verwijdering niet laten wachten
         val batch = ids.map { it to box }
+        val session = app.forum.currentSession()
         pendingBatch = batch
+        pendingSession = session
         _pending.update { it + batch.map { (id, b) -> key(id, b) } }
         pendingJob = viewModelScope.launch {
             kotlinx.coroutines.delay(UNDO_MILLIS)
-            commit(batch)
+            commit(batch, session)
         }
     }
 
@@ -163,14 +167,15 @@ class PmListViewModel(val app: ZfApp) : ViewModel() {
         val batch = pendingBatch
         if (batch.isEmpty()) return
         pendingJob?.cancel(); pendingJob = null
-        viewModelScope.launch { commit(batch) }
+        val session = pendingSession
+        viewModelScope.launch { commit(batch, session) }
     }
 
-    private suspend fun commit(batch: List<Pair<String, PmBox>>) {
+    private suspend fun commit(batch: List<Pair<String, PmBox>>, session: Int) {
         if (pendingBatch == batch) pendingBatch = emptyList()
         var failed: Throwable? = null
         for ((id, b) in batch) {
-            runCatching { app.forum.pmDelete(id, b) }.onFailure {
+            runCatching { app.forum.pmDelete(id, b, session) }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 failed = it
             }
@@ -186,7 +191,8 @@ class PmListViewModel(val app: ZfApp) : ViewModel() {
     override fun onCleared() {
         // Scherm weg voordat de tijd om was: toch verwijderen, op de achtergrond van de app.
         val batch = pendingBatch
-        if (batch.isNotEmpty()) app.appScope.launch { batch.forEach { (id, b) -> runCatching { app.forum.pmDelete(id, b) } } }
+        val session = pendingSession
+        if (batch.isNotEmpty()) app.appScope.launch { batch.forEach { (id, b) -> runCatching { app.forum.pmDelete(id, b, session) } } }
         super.onCleared()
     }
 

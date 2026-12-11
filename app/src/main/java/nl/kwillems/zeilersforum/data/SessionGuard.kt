@@ -39,7 +39,10 @@ class SessionGuard {
 
     /** Cookies uit een antwoord bewaren, maar alleen als het verzoek bij de huidige sessie hoort. */
     fun cookieJar(delegate: CookieJar): CookieJar = object : CookieJar {
-        override fun loadForRequest(url: HttpUrl): List<Cookie> = delegate.loadForRequest(url)
+        // Een verzoek van een eerdere sessie krijgt geen cookies mee: het kan dan nooit namens het huidige account
+        // gaan (hertoets 3).
+        override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            ifCurrent(callEpoch.get() ?: current()) { delegate.loadForRequest(url) } ?: emptyList()
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
             ifCurrent(callEpoch.get() ?: current()) { delegate.saveFromResponse(url, cookies) }
         }

@@ -90,6 +90,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         )
         settings = SettingsRepository(this)
         storeUpdates = nl.kwillems.zeilersforum.data.StoreUpdates(this)
+        forum.onSessionWipe = ::wipeImages
         readingPositions = nl.kwillems.zeilersforum.data.ReadingPositions(getSharedPreferences("reading", MODE_PRIVATE))
         hiddenTopics = nl.kwillems.zeilersforum.data.HiddenTopics(getSharedPreferences("hidden_topics", MODE_PRIVATE))
         ignoredUsers = nl.kwillems.zeilersforum.data.IgnoredUsers(getSharedPreferences("ignored_users", MODE_PRIVATE))
@@ -149,15 +150,19 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
      * waaronder bijlagen uit het Clubhuis (hertoets, R-04).
      */
     fun logout(): kotlinx.coroutines.Job = appScope.launch {
-        // Eerst op het forum uitloggen (sessie en "onthoud mij" ongeldig), dan alles op het toestel wissen.
+        // Meteen op het toestel uitloggen, daarna ook op het forum (sessie en "onthoud mij" ongeldig).
         // In appScope, zodat het afmaakt ook als je het scherm intussen verlaat.
-        val onServer = forum.logoutOnServerDetail()
+        val onServer = forum.logoutEverywhere()
         // Alleen in de testversie, en als fout gemeld: sommige toestellen tonen alleen foutregels in het logboek.
         if (BuildConfig.APPLICATION_ID.endsWith(".debug")) android.util.Log.e("Zeilersforum", "Uitloggen op het forum: $onServer")
-        forum.logout()
-        val loader = SingletonImageLoader.get(this@ZfApp)
+    }
+
+    /** Sessie voorbij (uitloggen of ander account): opgeslagen foto's weg en lopende foto-verzoeken afbreken. */
+    private fun wipeImages() {
+        mediaClient.dispatcher.cancelAll()
+        val loader = SingletonImageLoader.get(this)
         loader.memoryCache?.clear()
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loader.diskCache?.clear() }
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { loader.diskCache?.clear() }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

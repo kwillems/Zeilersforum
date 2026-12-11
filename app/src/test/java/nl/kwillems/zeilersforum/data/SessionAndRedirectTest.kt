@@ -167,4 +167,41 @@ class SessionAndRedirectTest {
             ?: """<form class="cbLoginForm"><input type="hidden" name="op2" value="login"/><input name="passwd"/></form>"""
         assertNull(ForumParser.logoutForm(guest))
     }
+
+    @Test fun oldRequestGetsNoCookies() {
+        // Hertoets 3: een verzoek van een eerdere sessie krijgt geen cookies van de huidige mee.
+        val guard = SessionGuard()
+        val jar = MemoryJar().apply { saved += cookie("sessie") }
+        val gated = guard.cookieJar(jar)
+        val old = guard.current()
+        guard.invalidate { }
+        assertTrue(guard.during(old) { gated.loadForRequest(forum) }.isEmpty())
+        assertEquals(1, guard.during(guard.current()) { gated.loadForRequest(forum) }.size)
+    }
+
+    @Test fun pageCacheHasAgeAndSizeLimits() {
+        val dir = java.nio.file.Files.createTempDirectory("pages").toFile()
+        try {
+            val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+            // Te oud: weg.
+            val cache = PageCache(dir) { key }
+            cache.put("oud", "<html>oud</html>")
+            dir.listFiles()!!.single().setLastModified(System.currentTimeMillis() - 31L * 24 * 60 * 60 * 1000)
+            assertNull(cache.get("oud"))
+            assertTrue(dir.listFiles()!!.isEmpty())
+            // Te groot samen: de oudste gaan eerst weg.
+            val small = PageCache(dir, maxBytes = 3_000) { key }
+            val rnd = java.util.Random(1)
+            for (i in 1..5) {
+                small.put("p$i", (1..2000).map { ('a' + rnd.nextInt(26)) }.joinToString(""))
+                dir.listFiles()!!.forEach { f -> if (f.lastModified() == 0L) f.setLastModified(1) }
+                Thread.sleep(15)
+            }
+            assertTrue(dir.listFiles()!!.sumOf { it.length() } <= 3_000)
+            assertTrue(small.get("p5") != null)
+            assertNull(small.get("p1"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
