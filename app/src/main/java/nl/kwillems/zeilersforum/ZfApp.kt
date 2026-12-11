@@ -158,7 +158,26 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     }
 
     /** Sessie voorbij (uitloggen of ander account): opgeslagen foto's weg en lopende foto-verzoeken afbreken. */
+    /** Gaat omhoog bij wissen; een foto die daarna nog binnenkomt, hoort bij de vorige sessie (broncodereview iOS, 03). */
+    private val imageGeneration = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Foto die tijdens het wissen onderweg was: niet bewaren en niet tonen. */
+    private inner class SessionImages : coil3.intercept.Interceptor {
+        override suspend fun intercept(chain: coil3.intercept.Interceptor.Chain): coil3.request.ImageResult {
+            val gen = imageGeneration.get()
+            val result = chain.proceed()
+            if (imageGeneration.get() == gen) return result
+            val loader = SingletonImageLoader.get(this@ZfApp)
+            (result as? coil3.request.SuccessResult)?.let { r ->
+                r.memoryCacheKey?.let { loader.memoryCache?.remove(it) }
+                r.diskCacheKey?.let { loader.diskCache?.remove(it) }
+            }
+            return coil3.request.ErrorResult(null, chain.request, java.util.concurrent.CancellationException("Sessie voorbij"))
+        }
+    }
+
     private fun wipeImages() {
+        imageGeneration.incrementAndGet()
         mediaClient.dispatcher.cancelAll()
         val loader = SingletonImageLoader.get(this)
         loader.memoryCache?.clear()
@@ -167,7 +186,10 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient })) }
+            .components {
+                add(SessionImages())
+                add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient }))
+            }
             .crossfade(true)
             .build()
 }
