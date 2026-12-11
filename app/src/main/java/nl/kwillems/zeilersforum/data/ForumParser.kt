@@ -606,10 +606,43 @@ object ForumParser {
             partnerUrl = who?.url("href")?.let(::fixUrl),
             avatar = header.selectFirst("img.uddeim-tn")?.url("src")?.let(::fixUrl),
             date = date,
-            blocks = body?.let { contentBlocks(it) }.orEmpty(),
+            blocks = body?.let { contentBlocks(linkifyPlainUrls(it)) }.orEmpty(),
             replyForm = form,
             plainText = body?.let { plainText(it) }.orEmpty(),
         )
+    }
+
+    /** Losse adressen in platte tekst (www.… of http(s)://…), zonder het leesteken erachter. */
+    private val plainUrl = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"']+""")
+
+    /**
+     * uddeIM zet adressen in een privébericht niet om in links, ook niet op de site. Hier gebeurt dat alsnog, alleen
+     * in tekst die nog geen link is. Openen gaat daarna via de gewone regels (alleen https/http/mailto, forumlinks
+     * alleen naar onderwerpen).
+     */
+    fun linkifyPlainUrls(root: Element): Element {
+        val nodes = mutableListOf<TextNode>()
+        root.traverse { node, _ -> if (node is TextNode && generateSequence(node.parent()) { it.parent() }.none { (it as? Element)?.normalName() == "a" }) nodes += node }
+        for (tn in nodes) {
+            val text = tn.wholeText
+            val matches = plainUrl.findAll(text).toList()
+            if (matches.isEmpty()) continue
+            val parts = mutableListOf<org.jsoup.nodes.Node>()
+            var pos = 0
+            for (m in matches) {
+                val url = m.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
+                val start = m.range.first
+                if (start > pos) parts += TextNode(text.substring(pos, start))
+                val href = if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
+                // add() in plaats van +=: een Element is ook een lijst (van zijn kinderen).
+                parts.add(Element("a").attr("href", href).appendChild(TextNode(url)))
+                pos = start + url.length
+            }
+            if (pos < text.length) parts += TextNode(text.substring(pos))
+            parts.reversed().forEach { tn.after(it) }
+            tn.remove()
+        }
+        return root
     }
 
     /** Het formulier voor een nieuw bericht. */
@@ -629,6 +662,26 @@ object ForumParser {
      * Geeft een foutmelding terug, of null als het gelukt is.
      */
     fun pmSendError(html: String, sentText: String): String? = pmSendError(document(html), sentText)
+
+    /** Melding als het forum het verzenden niet herkenbaar bevestigt: dan blijft de tekst staan (broncodereview iOS, 05). */
+    const val PM_SEND_UNSURE = "Niet zeker of het bericht is verzonden. Kijk bij Verzonden voordat je het opnieuw stuurt."
+
+    /**
+     * Na verzenden toont het forum een melding van Joomla: "Bericht is verzonden" (gezien op 11 december 2026). Alleen
+     * dan geldt het bericht als verzonden; bij een onbekende pagina is het onzeker.
+     */
+    fun pmSendConfirmed(doc: Document): Boolean {
+        // Een foutmelding van Joomla telt nooit als bevestiging, ook niet als er "verzonden" in staat.
+        if (doc.selectFirst("#system-message .alert-error, #system-message .alert-danger, #system-message .alert-warning") != null) return false
+        return doc.select("#system-message .alert-message, #system-message-container .alert-message").any { el ->
+            val t = " " + el.text().lowercase() + " "
+            (t.contains("verzonden") || t.contains(" sent")) && !t.contains(" niet ") && !t.contains(" not ")
+        }
+    }
+
+    /** Fout bij verzenden, of [PM_SEND_UNSURE] als het forum het niet bevestigt; null als het gelukt is. */
+    fun pmSendResult(doc: Document, sentText: String): String? =
+        pmSendError(doc, sentText) ?: if (pmSendConfirmed(doc)) null else PM_SEND_UNSURE
 
     fun pmSendError(doc: Document, sentText: String): String? {
         val area = doc.selectFirst("form[name=sendeform] textarea[name=pmessage]")

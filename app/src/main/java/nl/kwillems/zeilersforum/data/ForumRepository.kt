@@ -664,7 +664,8 @@ class ForumRepository(
         }.build()
         val epoch = session.current()
         val (html, finalUrl) = postWithUrl(form.postUrl, body)
-        parsed(html, finalUrl, epoch) { ForumParser.pmSendError(it, text) }?.let { throw ForumException(it) }
+        dumpAuto("pm_na_versturen", html, finalUrl)
+        parsed(html, finalUrl, epoch) { ForumParser.pmSendResult(it, text) }?.let { throw ForumException(it) }
     }
 
     /** Het huidige sessienummer, om een uitgestelde actie aan dit account te koppelen (hertoets 3). */
