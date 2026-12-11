@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PanTool
@@ -703,12 +704,19 @@ private fun PostCard(
                     }
                     Text("#${post.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                 }
-                if (onReport != null || onIgnore != null) Box {
+                Box {
                     var postMenu by remember { mutableStateOf(false) }
+                    val menuCtx = androidx.compose.ui.platform.LocalContext.current
                     IconButton(onClick = { postMenu = true }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Filled.MoreVert, "Meer bij dit bericht", tint = MaterialTheme.colorScheme.outline)
                     }
                     DropdownMenu(expanded = postMenu, onDismissRequest = { postMenu = false }) {
+                        // Hele bericht als platte tekst, zoals "Kopieer tekst" in de iOS-app.
+                        DropdownMenuItem(
+                            text = { Text("Kopieer tekst") },
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                            onClick = { postMenu = false; nl.kwillems.zeilersforum.ui.components.copyToClipboard(menuCtx, post.plainText, "Bericht") },
+                        )
                         if (onReport != null) DropdownMenuItem(
                             text = { Text("Melden aan moderators") },
                             leadingIcon = { Icon(Icons.Outlined.Flag, null) },

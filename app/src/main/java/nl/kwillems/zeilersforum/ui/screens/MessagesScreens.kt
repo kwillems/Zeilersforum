@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -579,6 +580,11 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                 actions = {
                     state.message?.partnerUrl?.let { url ->
                         IconButton(onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, url) }) { Icon(Icons.Filled.Person, "Profiel") }
+                    }
+                    state.message?.let { m ->
+                        IconButton(onClick = { nl.kwillems.zeilersforum.ui.components.copyToClipboard(ctx, m.plainText, "Privébericht") }) {
+                            Icon(Icons.Outlined.ContentCopy, "Kopieer tekst")
+                        }
                     }
                     if (state.message != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Verwijderen") }
                 },

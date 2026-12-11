@@ -72,15 +72,18 @@ fun PostContent(
     /** Leden die je negeert (kleine letters): hun citaten worden ingeklapt. */
     ignoredAuthors: Set<String> = emptySet(),
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block ->
-            when (block) {
-                is Block.Text -> HtmlText(block.html)
-                is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
-                is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors)
-                is Block.Spoiler -> SpoilerBox(block, loadImages, onImageClick, ignoredAuthors)
-                is Block.Video -> VideoCard(block.url)
-                is Block.Table -> TableBox(block)
+    // Tekst selecteren met lang indrukken, zoals op iPhone en iPad; links en foto's blijven gewoon tikbaar.
+    androidx.compose.foundation.text.selection.SelectionContainer(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            blocks.forEach { block ->
+                when (block) {
+                    is Block.Text -> HtmlText(block.html)
+                    is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
+                    is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors)
+                    is Block.Spoiler -> SpoilerBox(block, loadImages, onImageClick, ignoredAuthors)
+                    is Block.Video -> VideoCard(block.url)
+                    is Block.Table -> TableBox(block)
+                }
             }
         }
     }
