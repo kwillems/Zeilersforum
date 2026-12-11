@@ -18,6 +18,10 @@ class SessionGuard {
 
     fun current(): Int = epoch
 
+    private val _changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Het sessienummer als flow, zodat schermen bij uitloggen of wisselen hun inhoud kunnen weggooien. */
+    val changes: kotlinx.coroutines.flow.StateFlow<Int> = _changes
+
     /** Voert [block] uit als de sessie nog dezelfde is als bij [epoch]; anders niets (null). */
     fun <T> ifCurrent(epoch: Int, block: () -> T): T? = synchronized(lock) { if (this.epoch == epoch) block() else null }
 
@@ -25,6 +29,7 @@ class SessionGuard {
     fun invalidate(wipe: () -> Unit) = synchronized(lock) {
         epoch++
         wipe()
+        _changes.value = epoch
     }
 
     /** Voert een verzoek uit met [epoch] als sessie; cookies uit het antwoord gelden alleen voor die sessie. */

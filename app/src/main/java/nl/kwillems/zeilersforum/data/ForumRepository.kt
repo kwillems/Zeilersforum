@@ -670,6 +670,9 @@ class ForumRepository(
     /** Het huidige sessienummer, om een uitgestelde actie aan dit account te koppelen (hertoets 3). */
     fun currentSession(): Int = session.current()
 
+    /** Verandert bij uitloggen en bij wisselen van account; schermen gooien dan de gegevens van de vorige sessie weg. */
+    val sessionChanges: kotlinx.coroutines.flow.StateFlow<Int> get() = session.changes
+
     /**
      * Verwijdert een privébericht. [sessionEpoch]: de sessie waarin het verwijderen werd gepland (vegen, met
      * "Ongedaan maken"). Is er sindsdien uitgelogd of van account gewisseld, dan gaat er niets naar het forum.

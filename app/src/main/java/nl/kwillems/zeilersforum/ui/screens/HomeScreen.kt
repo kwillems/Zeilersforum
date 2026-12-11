@@ -104,6 +104,30 @@ import nl.kwillems.zeilersforum.data.TopicSummary
 import nl.kwillems.zeilersforum.ui.components.ErrorPane
 import nl.kwillems.zeilersforum.ui.components.HtmlText
 
+/**
+ * Bewaart de viewmodels van de tabbladen per sessie. Bij uitloggen of wisselen van account horen de lijsten
+ * (Recent, Mijn onderwerpen, berichten) bij het vorige account; die worden dan weggegooid in plaats van te blijven
+ * staan tot iemand ververst. Leeft zelf zo lang als het hoofdscherm in de navigatie, zodat de lijsten bij het
+ * openen van een onderwerp en terugkomen gewoon blijven staan.
+ */
+class AccountViewModels : ViewModel() {
+    private var key: String? = null
+    private var owner: androidx.lifecycle.ViewModelStoreOwner? = null
+
+    fun ownerFor(account: String): androidx.lifecycle.ViewModelStoreOwner {
+        owner?.let { if (account == key) return it }
+        owner?.viewModelStore?.clear()
+        val store = androidx.lifecycle.ViewModelStore()
+        return object : androidx.lifecycle.ViewModelStoreOwner {
+            override val viewModelStore = store
+        }.also { owner = it; key = account }
+    }
+
+    override fun onCleared() {
+        owner?.viewModelStore?.clear()
+    }
+}
+
 private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     RECENT("Recent", Icons.Outlined.Schedule, Icons.Filled.Schedule),
     FORUM("Forum", Icons.Outlined.Forum, Icons.Filled.Forum),
@@ -129,6 +153,10 @@ fun HomeScreen(
     val avatar by app.forum.avatar.collectAsStateWithLifecycle()
     val username by app.forum.username.collectAsStateWithLifecycle()
     LaunchedEffect(loggedIn) { if (loggedIn) app.forum.ensureAvatar() }
+    // Andere sessie of ander account: de tabbladen beginnen opnieuw, zonder de lijsten van het vorige account.
+    val sessionNr by app.forum.sessionChanges.collectAsStateWithLifecycle()
+    val account = "$sessionNr|${username.orEmpty()}"
+    val tabOwner = viewModel<AccountViewModels>(key = "account-viewmodels").ownerFor(account)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Bij openen of terugkomen in de app (hooguit eens per uur) de Play Store vragen of er een nieuwere versie is.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -192,6 +220,8 @@ fun HomeScreen(
                 }
             }
         }
+        androidx.compose.runtime.key(account) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides tabOwner) {
         Box(Modifier.fillMaxSize()) {
         when (Tab.entries[tab]) {
             Tab.RECENT -> TabScaffold(
@@ -281,6 +311,8 @@ fun HomeScreen(
             selected = tab, pmUnread = pmUnread ?: 0, onSelect = { tab = it },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        }
+        }
         }
     }
 }
