@@ -789,7 +789,10 @@ private fun MyTopicsContent(
     modifier: Modifier,
 ) {
     var mode by rememberSaveable { mutableIntStateOf(0) }
-    val urls = listOf(ForumRepository.MY_POSTED_URL, ForumRepository.MY_STARTED_URL)
+    val urls = listOf(
+        ForumRepository.MY_POSTED_URL, ForumRepository.MY_STARTED_URL,
+        ForumRepository.MY_FAVORITES_URL, ForumRepository.MY_SUBSCRIPTIONS_URL,
+    )
     val vm = viewModel(key = "mine") { TopicListViewModel(app, urls[mode], needsLogin = true) }
     // Houd de getoonde lijst gelijk aan de gekozen knop (ook na terugkeren naar dit tabblad).
     LaunchedEffect(mode) { vm.switchTo(urls[mode]) }
@@ -797,18 +800,20 @@ private fun MyTopicsContent(
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            listOf("Meegedaan", "Zelf gestart").forEachIndexed { i, label ->
+            listOf("Meegedaan", "Zelf gestart", "Favorieten", "Abonnementen").forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = mode == i,
                     onClick = { mode = i },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(label) }
+                    shape = SegmentedButtonDefaults.itemShape(i, 4),
+                    // Vier knoppen: zonder vinkje, zodat de namen ook op een telefoon passen.
+                    icon = {},
+                ) { Text(label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
             }
         }
         TopicListContent(
             vm = vm,
             onOpenTopic = onOpenTopic,
-            emptyText = "Nog geen onderwerpen",
+            emptyText = when (mode) { 2 -> "Nog geen favorieten"; 3 -> "Nog geen abonnementen"; else -> "Nog geen onderwerpen" },
             loginPrompt = {
                 Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.AccountCircle, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)

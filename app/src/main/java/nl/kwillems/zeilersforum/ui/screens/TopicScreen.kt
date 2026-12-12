@@ -34,6 +34,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.outlined.Flag
@@ -363,6 +367,18 @@ fun TopicScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Meer") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            // Favoriet en abonnement: alleen als je bent ingelogd en de site de knoppen geeft.
+                            val flags = state.flags
+                            if (state.loggedIn && flags.favoriteUrl != null) DropdownMenuItem(
+                                text = { Text(if (flags.isFavorite) "Uit favorieten halen" else "Toevoegen aan favorieten") },
+                                leadingIcon = { Icon(if (flags.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder, null) },
+                                onClick = { menu = false; vm.toggleFavorite() },
+                            )
+                            if (state.loggedIn && flags.subscribeUrl != null) DropdownMenuItem(
+                                text = { Text(if (flags.isSubscribed) "Abonnement opzeggen" else "Abonneren op reacties") },
+                                leadingIcon = { Icon(if (flags.isSubscribed) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications, null) },
+                                onClick = { menu = false; vm.toggleSubscription() },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Openen in browser") },
                                 leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) },

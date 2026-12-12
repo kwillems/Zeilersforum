@@ -169,7 +169,22 @@ data class TopicPage(
     /** Forum (categorie) waarin het onderwerp staat, uit het kruimelpad. */
     val forumName: String = "",
     val forumUrl: String? = null,
+    /** Favoriet en abonnement (alleen als je bent ingelogd; de knoppen van de site zelf). */
+    val flags: TopicFlags = TopicFlags(),
 )
+
+/**
+ * De knoppen "Favoriet" en "Abonneer" van een onderwerp, met de beveiligingscode van de site. Is het al gekozen, dan
+ * wijst de link naar het terugdraaien (task-unfavorite, task-unsubscribe).
+ */
+data class TopicFlags(
+    val favoriteUrl: String? = null,
+    val isFavorite: Boolean = false,
+    val subscribeUrl: String? = null,
+    val isSubscribed: Boolean = false,
+) {
+    val hasAny: Boolean get() = favoriteUrl != null || subscribeUrl != null
+}
 
 typealias ReplyForm = PostForm
 

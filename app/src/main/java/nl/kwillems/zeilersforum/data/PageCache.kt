@@ -68,6 +68,11 @@ class PageCache(
         dir.listFiles()?.forEach { it.delete() }
     }
 
+    /** Eén opgeslagen pagina weggooien (bijvoorbeeld een lijst die net is veranderd). */
+    fun remove(name: String) {
+        file(name).delete()
+    }
+
     /** Onversleutelde pagina's van vóór 3.1.1 weggooien (eenmalig bij het opstarten). */
     fun dropLegacy() {
         dir.listFiles { f -> f.name.endsWith(".html.gz") }?.forEach { it.delete() }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.kwillems.zeilersforum.ZfApp
 import nl.kwillems.zeilersforum.data.ForumParser
+import nl.kwillems.zeilersforum.data.TopicFlags
 import nl.kwillems.zeilersforum.data.OnlineMember
 import nl.kwillems.zeilersforum.data.Post
 import nl.kwillems.zeilersforum.data.PostOrder
@@ -40,6 +41,8 @@ data class TopicState(
     val loggedIn: Boolean = false,
     /** "Wie leest er mee?" (alleen als je bent ingelogd). */
     val readers: List<OnlineMember> = emptyList(),
+    /** Favoriet en abonnement van dit onderwerp (knoppen van de site). */
+    val flags: TopicFlags = TopicFlags(),
     /** Forum (categorie) van het onderwerp. */
     val forumName: String = "",
     val forumUrl: String? = null,
@@ -162,7 +165,36 @@ class TopicViewModel(
                 forumName = page.forumName.ifBlank { it.forumName },
                 forumUrl = page.forumUrl ?: it.forumUrl,
                 readers = page.readers ?: if (page.loggedIn) it.readers else emptyList(),
+                flags = if (page.flags.hasAny) page.flags else if (page.loggedIn) it.flags else TopicFlags(),
             )
+        }
+    }
+
+    /** Favoriet aan of uit (knop van de site). */
+    fun toggleFavorite() {
+        val f = _state.value.flags
+        toggle(f.favoriteUrl, if (f.isFavorite) "Uit favorieten gehaald" else "Toegevoegd aan favorieten")
+    }
+
+    /** Abonnement aan of uit; het forum mailt bij nieuwe reacties. */
+    fun toggleSubscription() {
+        val f = _state.value.flags
+        toggle(f.subscribeUrl, if (f.isSubscribed) "Abonnement opgezegd" else "Geabonneerd: je krijgt een mail bij nieuwe reacties")
+    }
+
+    /**
+     * Klikt de knop van de site aan. Stuurt de site de onderwerppagina terug, dan komt de nieuwe stand daaruit;
+     * anders (doorverwijzing, tussenpagina) wordt het onderwerp opnieuw geladen, met de echte stand.
+     */
+    private fun toggle(actionUrl: String?, message: String) {
+        actionUrl ?: return
+        viewModelScope.launch {
+            runCatching { app.forum.toggleTopicFlag(actionUrl) }
+                .onSuccess { f ->
+                    _state.update { it.copy(flags = f ?: it.flags, notice = message) }
+                    if (f == null) refresh()
+                }
+                .onFailure { e -> _state.update { it.copy(error = e.friendly()) } }
         }
     }
 

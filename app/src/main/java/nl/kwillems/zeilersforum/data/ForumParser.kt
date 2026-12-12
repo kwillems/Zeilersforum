@@ -164,7 +164,22 @@ object ForumParser {
             readers = parseReaders(doc),
             forumName = forum?.text()?.trim().orEmpty(),
             forumUrl = forum?.url("href")?.let(::fixUrl),
+            flags = topicFlags(doc),
         )
+    }
+
+    /**
+     * De knoppen Favoriet en Abonneer (zie [TopicFlags]). "task-unfavorite" en "task-unsubscribe" bevatten
+     * "task-favorite" en "task-subscribe" niet, dus de twee standen zijn niet te verwarren.
+     */
+    fun topicFlags(doc: Document): TopicFlags {
+        fun find(kind: String): Pair<String, Boolean>? {
+            doc.selectFirst("a[href*=/task-un$kind]")?.let { return fixUrl(it.url("href")) to true }
+            return doc.selectFirst("a[href*=/task-$kind]")?.let { fixUrl(it.url("href")) to false }
+        }
+        val fav = find("favorite")
+        val sub = find("subscribe")
+        return TopicFlags(fav?.first, fav?.second == true, sub?.first, sub?.second == true)
     }
 
     /** Laatste categorie in het kruimelpad (het element vóór het onderwerp zelf). */

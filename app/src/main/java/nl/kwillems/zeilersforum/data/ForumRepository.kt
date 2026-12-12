@@ -767,6 +767,19 @@ class ForumRepository(
         submit(kept, subject.ifBlank { form.subject }, message, images, succeeded = ForumParser::editSucceeded, focusPost = mesid)
     }
 
+    /**
+     * Zet een favoriet of abonnement aan of uit, via de knop van de site ([TopicFlags]). Geeft de nieuwe stand terug,
+     * of null als de site geen onderwerppagina terugstuurde (dan opnieuw laden).
+     */
+    suspend fun toggleTopicFlag(actionUrl: String): TopicFlags? {
+        val html = getAsMember(actionUrl, landHere = false)
+        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+        val flags = withContext(Dispatchers.Default) { ForumParser.topicFlags(ForumParser.document(html, actionUrl)) }
+        // De lijsten "Favorieten" en "Abonnementen" veranderen hierdoor; opgeslagen kopieën niet meer gebruiken.
+        pageCache?.let { c -> listOf(MY_FAVORITES_URL, MY_SUBSCRIPTIONS_URL).forEach { runCatching { c.remove(cacheKey(it)) } } }
+        return flags.takeIf { it.hasAny }
+    }
+
     /** Verwijdert een eigen bericht via de link "Verwijder" (bevat het beveiligingstoken van de site). */
     suspend fun deletePost(deleteUrl: String) {
         val html = getAsMember(deleteUrl, landHere = false)
@@ -931,6 +944,10 @@ class ForumRepository(
         private const val KEY_AVATAR = "avatar"
         const val PM_URL = "$BASE/index.php/component/uddeim/"
         const val MY_POSTED_URL = "$BASE/index.php/forum-hoofdmenu-37/topics/user/mode-posted"
+        /** Je favoriete onderwerpen (menu "Favorieten" van het forum). */
+        const val MY_FAVORITES_URL = "$BASE/index.php/forum-hoofdmenu-37/favorieten"
+        /** Onderwerpen waarop je bent geabonneerd (op de site niet in het menu, wel als pagina). */
+        const val MY_SUBSCRIPTIONS_URL = "$BASE/index.php/forum-hoofdmenu-37/topics/user/mode-subscriptions"
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android) ZeilersforumApp/3"
         /** Zelfde adres als de knop "Voorbeeld" op de site gebruikt. */
         const val PREVIEW_URL = "$BASE/index.php/forum-hoofdmenu-37/topic/edit?format=raw"
