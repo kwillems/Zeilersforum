@@ -226,7 +226,12 @@ class TopicViewModel(
                     order == PostOrder.OLDEST_FIRST -> app.forum.cachedTopicPage(baseUrl)
                     else -> app.forum.cachedLastTopicPage(baseUrl)
                 }
-                if (cachedPage != null) {
+                // Staat het bericht waar je heen gaat niet in de bewaarde versie (zoals het eerste nieuwe bericht, dat er
+                // bij je vorige bezoek nog niet was), dan die niet tonen maar op de nieuwe versie wachten en meteen op de
+                // goede plek beginnen. Anders bleef de lijst bovenaan de bewaarde pagina staan (zoals iOS ae9a4d6).
+                val missing = scrollTo != null && scrollTo != TopicState.SCROLL_TOP && scrollTo != TopicState.SCROLL_END &&
+                    cachedPage?.posts?.none { it.id == scrollTo } == true
+                if (cachedPage != null && !missing) {
                     show(cachedPage, order, startPage, scrollTo, resuming, refreshing = true, highlight = true)
                     shownTarget = _state.value.scrollTo ?: TopicState.SCROLL_TOP
                 }
