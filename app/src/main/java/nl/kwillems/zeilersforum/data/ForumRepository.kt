@@ -922,8 +922,11 @@ class ForumRepository(
         return finalUrl
     }
 
-    /** Wat het forum na versturen teruggaf: de pagina van het onderwerp met je bericht erin. */
-    class Posted(val topicBase: String, val page: TopicPage, val focusPost: String?)
+    /**
+     * Wat het forum na versturen teruggaf: de pagina van het onderwerp met je bericht erin. [pendingReview]: de
+     * melding van het forum als het bericht nog door een moderator moet worden goedgekeurd (dan staat het er nog niet).
+     */
+    class Posted(val topicBase: String, val page: TopicPage, val focusPost: String?, val pendingReview: String? = null)
 
     @Volatile private var posted: Posted? = null
 
@@ -935,12 +938,17 @@ class ForumRepository(
         val page = withContext(Dispatchers.Default) { runCatching { ForumParser.parseTopic(html, finalUrl) }.getOrNull() }
             ?.takeIf { it.posts.isNotEmpty() } ?: return
         val anchor = finalUrl.substringAfter('#', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-        // Je nieuwe bericht: het nummer uit de link, anders het hoogste nummer op de pagina.
+        val pending = ForumParser.pendingReview(html)
+        // Je nieuwe bericht: het nummer uit de link, anders het nieuwste bericht op de pagina, maar alleen als dat van
+        // jou is. Wacht je bericht op goedkeuring, dan staat het er nog niet en zou zo een bericht van een ander
+        // "Jouw bericht" worden (13 december 2026).
+        val me = _username.value
         val focus = focusPost ?: anchor?.takeIf { a -> page.posts.any { it.id == a } }
-            ?: page.posts.maxByOrNull { it.id.toLongOrNull() ?: 0L }?.id
+            ?: page.posts.maxByOrNull { it.id.toLongOrNull() ?: 0L }
+                ?.takeIf { pending == null && me != null && it.author.equals(me, ignoreCase = true) }?.id
         store(finalUrl, html, epoch)
         if (page.page >= page.totalPages) store(lastPageKey(finalUrl), html, epoch)
-        session.ifCurrent(epoch) { posted = Posted(ForumParser.baseTopicUrl(finalUrl), page, focus) }
+        session.ifCurrent(epoch) { posted = Posted(ForumParser.baseTopicUrl(finalUrl), page, focus, pending) }
     }
 
     /** Het resultaat van het laatste versturen voor dit onderwerp, één keer; anders null. */

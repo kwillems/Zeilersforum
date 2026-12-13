@@ -426,7 +426,11 @@ class TopicViewModel(
         val p = app.forum.takePosted(baseUrl) ?: return false
         job?.cancel()
         val order = _state.value.order
-        show(p.page, order, startPage = null, scrollTo = p.focusPost ?: TopicState.SCROLL_TOP, resuming = false, refreshing = false, highlight = true, label = "Jouw bericht")
+        // Wacht het bericht op goedkeuring, dan naar het einde (waar het later komt), zonder "Jouw bericht", met de
+        // melding van het forum.
+        val target = p.focusPost ?: if (p.pendingReview != null) TopicState.SCROLL_END else TopicState.SCROLL_TOP
+        show(p.page, order, startPage = null, scrollTo = target, resuming = false, refreshing = false, highlight = true, label = "Jouw bericht")
+        p.pendingReview?.let { msg -> _state.update { it.copy(notice = msg) } }
         return true
     }
 

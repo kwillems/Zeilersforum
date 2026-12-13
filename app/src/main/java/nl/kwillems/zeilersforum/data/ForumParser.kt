@@ -916,6 +916,25 @@ object ForumParser {
     fun reportError(html: String): String? =
         Jsoup.parse(html).selectFirst("div.alert-error, div.alert-danger")?.text()?.takeIf { it.isNotBlank() }
 
+    /**
+     * Wacht het bericht op goedkeuring door een moderator (zoals in "Te koop aangeboden")? Dan de melding van het forum
+     * zelf; anders null. Het bericht staat dan nog niet in het onderwerp (13 december 2026).
+     */
+    fun pendingReview(html: String): String? {
+        val doc = Jsoup.parse(html)
+        val review = Regex("""moderator""", RegexOption.IGNORE_CASE)
+        // Zonder het sluitkruisje en de kop ("Bericht") van het meldvak; de kortste treffer is de melding zelf.
+        // Echte tekst (13 december 2026): "Bericht succesvol geplaatst. Het wordt beoordeeld door een moderator
+        // voordat het wordt gepubliceerd op het forum."
+        doc.select("div.alert-message, dl#system-message dd, #system-message-container .alert, div.alert, div.kmessage")
+            .map { el -> el.clone().apply { select("button, a.close, .close, h4, .alert-heading").remove() }.text().trim().trimStart('×', ' ') }
+            .filter { it.isNotEmpty() && review.containsMatchIn(it) && it.length < 400 }
+            .minByOrNull { it.length }
+            ?.let { return it }
+        val loose = Regex("""succesvol\s+geplaatst[^<]{0,200}moderator[^<]{0,200}""", RegexOption.IGNORE_CASE).find(html)
+        return loose?.value?.trim()
+    }
+
     fun pageError(html: String): String? = pageError(Jsoup.parse(html))
 
     fun pageError(doc: Document): String? =
