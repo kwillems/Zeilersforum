@@ -40,6 +40,11 @@ data class TopicsPage(
     val markReadUrl: String? = null,
     val title: String = "",
     val loggedIn: Boolean = false,
+    /**
+     * Sessie waarin de pagina is opgehaald; de knoppen erop (met de beveiligingscode van die sessie) worden alleen in
+     * die sessie gebruikt. null = niet vers opgehaald (opgeslagen kopie): dan eerst verversen.
+     */
+    val session: Int? = null,
 )
 
 enum class MemberRole(val label: String) {
@@ -173,6 +178,8 @@ data class TopicPage(
     val forumUrl: String? = null,
     /** Favoriet en abonnement (alleen als je bent ingelogd; de knoppen van de site zelf). */
     val flags: TopicFlags = TopicFlags(),
+    /** Sessie waarin de pagina is opgehaald (zie [TopicsPage.session]); voor favoriet, abonnement en verwijderen. */
+    val session: Int? = null,
 )
 
 /**

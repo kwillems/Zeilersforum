@@ -48,7 +48,8 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        cookies = PersistentCookieJar(this)
+        val credentialStore = CredentialStore(this)
+        cookies = PersistentCookieJar(this) { credentialStore.guard.blocked }
         // Basis zonder cookies; het forum en de media krijgen elk hun eigen variant
         // (veiligheidsreview 3.1.0: H-01, M-03).
         val base = OkHttpClient.Builder()
@@ -84,7 +85,7 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
         // Sleutel voor de opgeslagen pagina's; die worden versleuteld bewaard.
         pageKey = nl.kwillems.zeilersforum.data.DataKey(getSharedPreferences("page_key", MODE_PRIVATE), "zeilersforum-pages")
         forum = ForumRepository(
-            client, cookies, CredentialStore(this), getSharedPreferences("profile", MODE_PRIVATE),
+            client, cookies, credentialStore, getSharedPreferences("profile", MODE_PRIVATE),
             nl.kwillems.zeilersforum.data.PageCache(java.io.File(cacheDir, "pages")) { pageKey.get() },
             session,
         )
@@ -161,11 +162,23 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     /** Gaat omhoog bij wissen; een foto die daarna nog binnenkomt, hoort bij de vorige sessie (broncodereview iOS, 03). */
     private val imageGeneration = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Foto die tijdens het wissen onderweg was: niet bewaren en niet tonen. */
+    /**
+     * Foto's per sessie: de sleutels in het geheugen en op schijf bevatten het generatienummer van de sessie. Na
+     * uitloggen of wisselen van account kan een nieuw verzoek dus nooit een foto van de vorige sessie uit de cache
+     * halen, ook niet zolang het wissen van de schijf nog bezig is; en een laat antwoord kan alleen sleutels van de
+     * oude sessie weghalen (broncodereview 13 december 2026, A2). Een foto die tijdens het wissen onderweg was, wordt
+     * niet bewaard en niet getoond.
+     */
     private inner class SessionImages : coil3.intercept.Interceptor {
         override suspend fun intercept(chain: coil3.intercept.Interceptor.Chain): coil3.request.ImageResult {
             val gen = imageGeneration.get()
-            val result = chain.proceed()
+            val request = chain.request
+            val base = request.memoryCacheKey ?: request.data.toString()
+            val keyed = request.newBuilder()
+                .memoryCacheKey("s$gen|$base")
+                .diskCacheKey("s$gen|${request.diskCacheKey ?: request.data.toString()}")
+                .build()
+            val result = chain.withRequest(keyed).proceed()
             if (imageGeneration.get() == gen) return result
             val loader = SingletonImageLoader.get(this@ZfApp)
             (result as? coil3.request.SuccessResult)?.let { r ->
@@ -177,6 +190,8 @@ class ZfApp : Application(), SingletonImageLoader.Factory {
     }
 
     private fun wipeImages() {
+        // Testkopieën van pagina's (alleen ontwikkelversie) horen ook bij de sessie (broncodereview 13 december 2026, A3).
+        if (BuildConfig.DEBUG) appScope.launch(kotlinx.coroutines.Dispatchers.IO) { java.io.File(filesDir, "debug").deleteRecursively() }
         imageGeneration.incrementAndGet()
         mediaClient.dispatcher.cancelAll()
         val loader = SingletonImageLoader.get(this)

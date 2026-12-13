@@ -20,11 +20,14 @@ class CredentialStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
 
+    /** Blokkade na een mislukt wissen bij uitloggen (zie [LogoutGuard]). */
+    val guard = LogoutGuard(context.getSharedPreferences("logout_guard", Context.MODE_PRIVATE))
+
     /** Sleutel uit de Android Keystore; opzoeken kost tijd, dus één keer per keer dat de app draait. */
     @Volatile private var cachedKey: SecretKey? = null
 
     /** Of er inloggegevens zijn opgeslagen (zonder ze te ontsleutelen). */
-    fun has(): Boolean = prefs.contains(KEY_USER) && prefs.contains(KEY_PASS)
+    fun has(): Boolean = !guard.blocked && prefs.contains(KEY_USER) && prefs.contains(KEY_PASS)
 
     /**
      * Alleen de gebruikersnaam. Die is niet geheim en staat (sinds 3.0.14) ook onversleuteld opgeslagen,
@@ -43,6 +46,8 @@ class CredentialStore(context: Context) {
     }
 
     fun save(credentials: Credentials) {
+        // Zelf ingelogd: een eventuele blokkade van een mislukt uitloggen vervalt.
+        guard.lift()
         prefs.edit()
             .putString(KEY_USER, encrypt(credentials.username))
             .putString(KEY_PASS, encrypt(credentials.password))
@@ -50,8 +55,16 @@ class CredentialStore(context: Context) {
             .apply()
     }
 
-    fun clear() {
-        prefs.edit().clear().apply()
+    /**
+     * Wist de inloggegevens en controleert dat het gelukt is (commit in plaats van apply). Mislukt het, dan blokkeert
+     * [guard] automatisch inloggen tot je zelf weer inlogt (broncodereview 13 december 2026, A4). Geeft aan of het
+     * wissen gelukt is.
+     */
+    fun clear(): Boolean {
+        val ok = runCatching { prefs.edit().clear().commit() }.getOrDefault(false) &&
+            !prefs.contains(KEY_USER) && !prefs.contains(KEY_PASS)
+        if (!ok) guard.block()
+        return ok
     }
 
     private fun key(): SecretKey {
@@ -95,4 +108,16 @@ class CredentialStore(context: Context) {
         const val KEY_PASS = "p"
         const val KEY_NAME = "name"
     }
+}
+
+/**
+ * Na een uitlog waarbij het wissen van inlog of cookies niet bevestigd kon worden: niet meer automatisch inloggen en
+ * geen bewaarde cookies gebruiken, tot je zelf opnieuw inlogt. Zo lijkt de app nooit uitgelogd terwijl een oude inlog
+ * later toch weer gebruikt wordt (broncodereview 13 december 2026, A4).
+ */
+class LogoutGuard(private val prefs: android.content.SharedPreferences) {
+    val blocked: Boolean get() = prefs.getBoolean(KEY, false)
+    fun block() { runCatching { prefs.edit().putBoolean(KEY, true).commit() } }
+    fun lift() { if (blocked) runCatching { prefs.edit().remove(KEY).commit() } }
+    private companion object { const val KEY = "blocked" }
 }

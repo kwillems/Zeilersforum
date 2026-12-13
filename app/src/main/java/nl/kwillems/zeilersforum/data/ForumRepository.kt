@@ -160,6 +160,23 @@ class ForumRepository(
             if (input.attr("value").length > 20 || input.attr("name").contains("security", true)) input.attr("value", "[verborgen]")
         }
         doc.select("textarea").forEach { it.text("") }
+        // Inhoud van berichten en privéberichten helemaal weg, ook korte; namen van leden (links naar profielen) en
+        // alle adressen zonder query (daar kunnen codes en namen in staan). De opbouw blijft (review 13 december, A3).
+        doc.select("div.kmsgtext, div.kmsgsignature, div.uddeim-messagebody, div.kmsgtext-quote, blockquote").forEach {
+            it.empty(); it.appendText("[bericht]")
+        }
+        doc.select("a[href*=/user/], a[href*=profile], a[href*=userid], a[href*=task=new&recip], a[href*=recip=]")
+            .forEach { if (it.text().isNotBlank()) it.text("[naam]") }
+        doc.select("[title], [alt]").forEach { el ->
+            if (el.attr("title").isNotBlank()) el.attr("title", "[tekst]")
+            if (el.attr("alt").isNotBlank()) el.attr("alt", "[tekst]")
+        }
+        doc.select("[href], [src], [action]").forEach { el ->
+            for (a in listOf("href", "src", "action")) {
+                val v = el.attr(a)
+                if ('?' in v) el.attr(a, v.substringBefore('?') + "?[weg]")
+            }
+        }
         val out = doc.outerHtml()
         val me = _username.value
         return if (me.isNullOrBlank()) out else out.replace(me, "[gebruiker]")
@@ -224,6 +241,34 @@ class ForumRepository(
         error("onbereikbaar")
     }
 
+    /**
+     * Een actie via een link van de site (favoriet, abonnement, categorie als gelezen, bericht verwijderen; de link
+     * bevat de beveiligingscode van de sessie). Anders dan [get]: alleen in de sessie [epoch] waarin de link is
+     * opgehaald, gecontroleerd vlak vóór het versturen, en hooguit één keer: geen herhaling bij een serverfout (de
+     * eerste kan al verwerkt zijn), en na opnieuw inloggen niet opnieuw versturen (de code hoort bij de oude sessie).
+     * Bij twijfel haalt de aanroeper de stand opnieuw op (broncodereview 13 december 2026, A1).
+     */
+    private suspend fun action(url: String, epoch: Int?): String = withContext(Dispatchers.IO) {
+        if (epoch == null) throw ForumException("Even wachten tot de pagina is ververst, en probeer het dan nog eens")
+        val target = ForumParser.fixUrl(url)
+        if (!ForumUrls.isForum(target)) throw ForumException("Alleen het forum")
+        val req = Request.Builder().url(target).header("User-Agent", USER_AGENT).build()
+        checkEpoch(epoch)
+        val html = oneAtATimeAfterQuiet {
+            checkEpoch(epoch)
+            session.during(epoch) { client.newCall(req).execute() }.use { resp ->
+                if (!resp.isSuccessful) throw IOException("Server gaf ${resp.code}")
+                resp.body.string().also { checkEpoch(epoch); noteSession(it) }
+            }
+        }
+        if (!ForumParser.isLoggedIn(html)) {
+            // Sessie op het forum verlopen: opnieuw inloggen voor wat hierna komt, maar deze actie niet herhalen.
+            if (credentials.has()) runCatching { tryAutoLogin(null) }
+            throw ForumException("Je was even uitgelogd op het forum. Probeer het nog eens.")
+        }
+        html
+    }
+
     private suspend fun post(url: String, body: okhttp3.RequestBody, epoch: Int = session.current()): String =
         postWithUrl(url, body, epoch).first
 
@@ -273,7 +318,7 @@ class ForumRepository(
             ForumParser.parseTopics(doc, url)
         }
         store(url, html, epoch)
-        return page
+        return page.copy(session = epoch)
     }
 
     // ---------- Bewaarde pagina's (eerst tonen, dan verversen) ----------
@@ -409,7 +454,7 @@ class ForumRepository(
             if (page.page >= page.totalPages) store(lastPageKey(url), html, epoch)
         }
         dumpAuto(if (page.loggedIn) "topic_ingelogd" else "topic_gast", html, url)
-        return page
+        return page.copy(session = epoch)
     }
 
     // ---------- Inloggen ----------
@@ -595,9 +640,11 @@ class ForumRepository(
             // Vooruit ophalen stoppen en wat al klaarstond vergeten.
             topicPrefetch.clear(); listPrefetch.clear(); pmPrefetch.clear()
             prefetchScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
-            cookies.clear()
+            // Wissen met controle: lukt het niet, dan blokkeert de app automatisch inloggen en de bewaarde cookies
+            // tot je zelf weer inlogt (broncodereview 13 december 2026, A4).
+            val cookiesGone = cookies.clear()
             pageCache?.clear()
-            credentials.clear()
+            if (!credentials.clear() || !cookiesGone) credentials.guard.block()
             _username.value = null
             _loggedIn.value = false
             _pmUnread.value = null
@@ -771,9 +818,8 @@ class ForumRepository(
      * Zet een favoriet of abonnement aan of uit, via de knop van de site ([TopicFlags]). Geeft de nieuwe stand terug,
      * of null als de site geen onderwerppagina terugstuurde (dan opnieuw laden).
      */
-    suspend fun toggleTopicFlag(actionUrl: String): TopicFlags? {
-        val html = getAsMember(actionUrl, landHere = false)
-        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+    suspend fun toggleTopicFlag(actionUrl: String, pageSession: Int?): TopicFlags? {
+        val html = action(actionUrl, pageSession)
         val flags = withContext(Dispatchers.Default) { ForumParser.topicFlags(ForumParser.document(html, actionUrl)) }
         // De lijsten "Favorieten" en "Abonnementen" veranderen hierdoor; opgeslagen kopieën niet meer gebruiken.
         pageCache?.let { c -> listOf(MY_FAVORITES_URL, MY_SUBSCRIPTIONS_URL).forEach { runCatching { c.remove(cacheKey(it)) } } }
@@ -799,18 +845,16 @@ class ForumRepository(
     }
 
     /** "Markeer forum als gelezen" voor één categorie, via de knop van de site ([TopicsPage.markReadUrl]). */
-    suspend fun markCategoryRead(markReadUrl: String, categoryUrl: String) {
-        val html = getAsMember(markReadUrl, landHere = false)
-        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+    suspend fun markCategoryRead(markReadUrl: String, categoryUrl: String, pageSession: Int?) {
+        action(markReadUrl, pageSession)
         listPrefetch.clear()
         pageCache?.let { c -> listOf(categoryUrl, RECENT_URL, INDEX_URL).forEach { runCatching { c.remove(cacheKey(it)) } } }
     }
 
     /** Verwijdert een eigen bericht via de link "Verwijder" (bevat het beveiligingstoken van de site). */
-    suspend fun deletePost(deleteUrl: String) {
-        val html = getAsMember(deleteUrl, landHere = false)
+    suspend fun deletePost(deleteUrl: String, pageSession: Int?) {
+        val html = action(deleteUrl, pageSession)
         dumpAuto("verwijderd", html, deleteUrl)
-        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
         ForumParser.deleteError(html)?.let { throw ForumException(it) }
     }
 

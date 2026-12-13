@@ -60,7 +60,7 @@ fun CategoryScreen(
                 confirmMarkRead = false
                 val mark = state.markReadUrl ?: return@TextButton
                 scope.launch {
-                    runCatching { vm.app.forum.markCategoryRead(mark, url) }
+                    runCatching { vm.app.forum.markCategoryRead(mark, url, state.markReadSession) }
                         .onSuccess {
                             vm.refresh()
                             android.widget.Toast.makeText(ctx, "$name is als gelezen gemarkeerd", android.widget.Toast.LENGTH_SHORT).show()

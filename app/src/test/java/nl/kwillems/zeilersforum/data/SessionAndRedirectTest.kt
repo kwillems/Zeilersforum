@@ -99,13 +99,15 @@ class SessionAndRedirectTest {
     /** Eenvoudige SharedPreferences in het geheugen, voor de cookietest. */
     private class MemoryPrefs : android.content.SharedPreferences {
         val map = mutableMapOf<String, Any?>()
+        /** Opslag die faalt: commit geeft false en verandert niets. */
+        var broken = false
         override fun getAll() = map
         override fun getString(key: String?, defValue: String?) = map[key] as String? ?: defValue
         override fun getStringSet(key: String?, defValues: MutableSet<String>?) = defValues
         override fun getInt(key: String?, defValue: Int) = defValue
         override fun getLong(key: String?, defValue: Long) = defValue
         override fun getFloat(key: String?, defValue: Float) = defValue
-        override fun getBoolean(key: String?, defValue: Boolean) = defValue
+        override fun getBoolean(key: String?, defValue: Boolean) = map[key] as Boolean? ?: defValue
         override fun contains(key: String?) = map.containsKey(key)
         override fun registerOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
         override fun unregisterOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
@@ -116,11 +118,11 @@ class SessionAndRedirectTest {
             override fun putInt(key: String, value: Int) = this
             override fun putLong(key: String, value: Long) = this
             override fun putFloat(key: String, value: Float) = this
-            override fun putBoolean(key: String, value: Boolean) = this
+            override fun putBoolean(key: String, value: Boolean) = apply { puts[key] = value }
             override fun remove(key: String) = apply { removes += key }
             override fun clear() = apply { removes += map.keys }
-            override fun commit(): Boolean { apply(); return true }
-            override fun apply() { removes.forEach { map.remove(it) }; map.putAll(puts) }
+            override fun commit(): Boolean { if (broken) return false; apply(); return true }
+            override fun apply() { if (broken) return; removes.forEach { map.remove(it) }; map.putAll(puts) }
         }
     }
 
@@ -141,6 +143,33 @@ class SessionAndRedirectTest {
             assertFalse(prefs.map.values.any { (it as? String)?.contains("geheim") == true })
             assertEquals(works, prefs.map.containsKey("cookies_enc"))
         }
+    }
+
+    @Test fun cookieClearIsConfirmed() {
+        // Broncodereview 13 december 2026, A4: wissen met controle.
+        val prefs = MemoryPrefs().apply { map["cookies_enc"] = "enc:x" }
+        assertTrue(PersistentCookieJar(prefs, FakeCipher(true)).clear())
+        assertFalse(prefs.map.containsKey("cookies_enc"))
+        val stuck = MemoryPrefs().apply { map["cookies_enc"] = "enc:x"; broken = true }
+        assertFalse("mislukt wissen wordt gemeld", PersistentCookieJar(stuck, FakeCipher(true)).clear())
+    }
+
+    @Test fun blockedJarUsesNoStoredCookies() {
+        val enc = "enc:" + legacyJson.reversed()
+        val prefs = MemoryPrefs().apply { map["cookies_enc"] = enc }
+        val jar = PersistentCookieJar(prefs, FakeCipher(true)) { true }
+        assertTrue("geen cookies na een onbevestigd uitloggen", jar.loadForRequest(forum).isEmpty())
+        assertFalse(prefs.map.containsKey("cookies_enc"))
+        // Zonder blokkade worden ze wel gebruikt.
+        val normal = PersistentCookieJar(MemoryPrefs().apply { map["cookies_enc"] = enc }, FakeCipher(true))
+        assertEquals("geheim", normal.loadForRequest(forum).single().value)
+    }
+
+    @Test fun logoutGuardBlocksUntilLift() {
+        val guard = LogoutGuard(MemoryPrefs())
+        assertFalse(guard.blocked)
+        guard.block(); assertTrue(guard.blocked)
+        guard.lift(); assertFalse(guard.blocked)
     }
 
     @Test fun logoutFormIsFoundForMembersOnly() {

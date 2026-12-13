@@ -15,10 +15,12 @@ import okhttp3.HttpUrl
 class PersistentCookieJar internal constructor(
     private val prefs: android.content.SharedPreferences,
     private val aes: TextCipher,
+    /** true na een uitlog waarbij het wissen niet bevestigd is: dan de bewaarde cookies niet gebruiken. */
+    private val blocked: () -> Boolean = { false },
 ) : CookieJar {
 
-    constructor(context: Context) : this(
-        context.getSharedPreferences("cookies", Context.MODE_PRIVATE), KeystoreAes("zeilersforum-cookies"),
+    constructor(context: Context, blocked: () -> Boolean = { false }) : this(
+        context.getSharedPreferences("cookies", Context.MODE_PRIVATE), KeystoreAes("zeilersforum-cookies"), blocked,
     )
 
     @Serializable
@@ -36,6 +38,11 @@ class PersistentCookieJar internal constructor(
      */
     private val cookies: MutableList<Cookie> by lazy(LazyThreadSafetyMode.NONE) {
         val list = mutableListOf<Cookie>()
+        if (blocked()) {
+            // Uitloggen kon het wissen niet bevestigen: de bewaarde cookies niet gebruiken, en nog eens proberen te wissen.
+            runCatching { prefs.edit().remove(KEY).remove(KEY_PLAIN).commit() }
+            return@lazy list
+        }
         val legacy = prefs.getString(KEY_PLAIN, null)
         val raw = prefs.getString(KEY, null)?.let { runCatching { aes.decrypt(it) }.getOrNull() } ?: legacy
         raw?.let { raw ->
@@ -78,10 +85,12 @@ class PersistentCookieJar internal constructor(
     @Synchronized
     fun snapshot(): List<Cookie> = cookies.toList()
 
+    /** Wist alle cookies, ook op schijf, en geeft aan of dat bevestigd is (commit in plaats van apply). */
     @Synchronized
-    fun clear() {
+    fun clear(): Boolean {
         cookies.clear()
-        persist()
+        return runCatching { prefs.edit().remove(KEY).remove(KEY_PLAIN).commit() }.getOrDefault(false) &&
+            !prefs.contains(KEY) && !prefs.contains(KEY_PLAIN)
     }
 
     private fun persist() {

@@ -154,8 +154,12 @@ class TopicViewModel(
     private fun ordered(page: TopicPage, order: PostOrder) =
         if (order == PostOrder.NEWEST_FIRST) page.posts.reversed() else page.posts
 
+    /** Sessie van de laatst vers opgehaalde pagina: daarin horen de knoppen (favoriet, abonnement, verwijderen). */
+    private var pageSession: Int? = null
+
     private fun apply(page: TopicPage) {
         perPage = page.perPage
+        page.session?.let { pageSession = it }
         _state.update {
             it.copy(
                 title = page.title.ifBlank { it.title },
@@ -189,7 +193,7 @@ class TopicViewModel(
     private fun toggle(actionUrl: String?, message: String) {
         actionUrl ?: return
         viewModelScope.launch {
-            runCatching { app.forum.toggleTopicFlag(actionUrl) }
+            runCatching { app.forum.toggleTopicFlag(actionUrl, pageSession) }
                 .onSuccess { f ->
                     _state.update { it.copy(flags = f ?: it.flags, notice = message) }
                     if (f == null) refresh()
@@ -482,7 +486,7 @@ class TopicViewModel(
         val url = post.deleteUrl ?: return
         viewModelScope.launch {
             _state.update { it.copy(deleting = post.id) }
-            runCatching { app.forum.deletePost(url) }
+            runCatching { app.forum.deletePost(url, pageSession) }
                 .onSuccess {
                     _state.update { it.copy(deleting = null, notice = "Bericht verwijderd") }
                     refresh()
