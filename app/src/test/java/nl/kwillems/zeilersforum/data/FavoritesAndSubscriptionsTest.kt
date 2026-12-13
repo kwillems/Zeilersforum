@@ -12,8 +12,10 @@ class FavoritesAndSubscriptionsTest {
     private val topic = "https://zeilersforum.nl/index.php/forum-hoofdmenu-37/reisvoorbereiding-en-veiligheid/610877-gentlemen-never-sail-to-windward-maar"
 
     private fun buttons(fav: String, sub: String) = """
+        <table><tr><td class="klist-actions-forum"><div class="kmessage-buttons-row">
         <a class="kicon-button kbuttonuser btn-left" href="/index.php/forum-hoofdmenu-37/reisvoorbereiding-en-veiligheid/610877-gentlemen-never-sail-to-windward-maar/$sub?abc123=1" rel="nofollow"><span class="subscribe"><span>x</span></span></a>
         <a class="kicon-button kbuttonuser btn-left" href="/index.php/forum-hoofdmenu-37/reisvoorbereiding-en-veiligheid/610877-gentlemen-never-sail-to-windward-maar/$fav?abc123=1" rel="nofollow"><span class="favorite"><span>x</span></span></a>
+        </div></td></tr></table>
     """
 
     @Test
@@ -57,5 +59,14 @@ class FavoritesAndSubscriptionsTest {
         assertEquals(1, page.topics.size)
         assertEquals("Gentlemen never sail to windward... maar", page.topics[0].title)
         assertEquals(topic, page.topics[0].url)
+    }
+
+    @Test
+    fun linkInAPostIsNotAButton() {
+        // Veiligheidscheck V-02: een link in een bericht met hetzelfde adres telt niet als knop.
+        val html = """<div class="kmsgtext"><a href="/index.php/forum-hoofdmenu-37/x/1-y/task-unfavorite?evil=1">klik</a>
+            <a class="kicon-button" href="/index.php/forum-hoofdmenu-37/x/1-y/task-unsubscribe?evil=1">klik</a></div>"""
+        val f = ForumParser.topicFlags(Jsoup.parse(html, topic))
+        assertFalse(f.hasAny)
     }
 }

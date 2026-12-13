@@ -61,7 +61,7 @@ object ForumParser {
             perPage = perPage(doc, default = 40),
             subcategories = categoryRows(doc.select("table.kblocktable[id^=kcat] tr[id^=kcat]")),
             createUrl = doc.selectFirst("a[href*=/topic/create], a[href*=layout=create]")?.url("href"),
-            markReadUrl = doc.selectFirst("a[href*=/task-markread]")?.url("href")?.let(::fixUrl),
+            markReadUrl = toolbarButton(doc, "/task-markread")?.url("href")?.let(::fixUrl),
             title = doc.selectFirst("div.kheader h1 span, div.kheader h2 span")?.text()?.trim().orEmpty(),
             loggedIn = isLoggedIn(doc),
         )
@@ -185,10 +185,18 @@ object ForumParser {
      * De knoppen Favoriet en Abonneer (zie [TopicFlags]). "task-unfavorite" en "task-unsubscribe" bevatten
      * "task-favorite" en "task-subscribe" niet, dus de twee standen zijn niet te verwarren.
      */
+    /**
+     * De knoppen van Kunena (knoppenbalk boven en onder een onderwerp of categorie). Alleen daar zoeken: een link in
+     * een bericht kan hetzelfde adres hebben, maar niet deze klasse in deze balk (veiligheidscheck 13 december 2026, V-02).
+     */
+    private fun toolbarButton(doc: Document, hrefPart: String): Element? =
+        doc.select("td.klist-actions-forum a.kicon-button, div.kmessage-buttons-row a.kicon-button")
+            .firstOrNull { it.attr("href").contains(hrefPart) }
+
     fun topicFlags(doc: Document): TopicFlags {
         fun find(kind: String): Pair<String, Boolean>? {
-            doc.selectFirst("a[href*=/task-un$kind]")?.let { return fixUrl(it.url("href")) to true }
-            return doc.selectFirst("a[href*=/task-$kind]")?.let { fixUrl(it.url("href")) to false }
+            toolbarButton(doc, "/task-un$kind")?.let { return fixUrl(it.url("href")) to true }
+            return toolbarButton(doc, "/task-$kind")?.let { fixUrl(it.url("href")) to false }
         }
         val fav = find("favorite")
         val sub = find("subscribe")

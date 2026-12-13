@@ -71,6 +71,11 @@ fun PostContent(
     modifier: Modifier = Modifier,
     /** Leden die je negeert (kleine letters): hun citaten worden ingeklapt. */
     ignoredAuthors: Set<String> = emptySet(),
+    /**
+     * Alleen plaatjes van het forum zelf vanzelf laden; andere pas na een tik (privéberichten, veiligheidscheck
+     * 13 december 2026, V-01: anders ziet de server van de afzender wanneer en vanaf welk adres je het bericht opent).
+     */
+    onlyForumImagesAuto: Boolean = false,
 ) {
     // Tekst selecteren met lang indrukken, zoals op iPhone en iPad; links en foto's blijven gewoon tikbaar.
     androidx.compose.foundation.text.selection.SelectionContainer(modifier) {
@@ -78,9 +83,13 @@ fun PostContent(
             blocks.forEach { block ->
                 when (block) {
                     is Block.Text -> HtmlText(block.html)
-                    is Block.Image -> PostImage(block.src, loadImages, onClick = { onImageClick(block.src) })
-                    is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors)
-                    is Block.Spoiler -> SpoilerBox(block, loadImages, onImageClick, ignoredAuthors)
+                    is Block.Image -> PostImage(
+                        block.src,
+                        loadImages && (!onlyForumImagesAuto || nl.kwillems.zeilersforum.data.ForumUrls.isForum(block.src)),
+                        onClick = { onImageClick(block.src) },
+                    )
+                    is Block.Quote -> QuoteBox(block, loadImages, onImageClick, ignoredAuthors, onlyForumImagesAuto)
+                    is Block.Spoiler -> SpoilerBox(block, loadImages, onImageClick, ignoredAuthors, onlyForumImagesAuto)
                     is Block.Video -> VideoCard(block.url)
                     is Block.Table -> TableBox(block)
                 }
@@ -161,7 +170,7 @@ private fun TableBox(table: Block.Table) {
 }
 
 @Composable
-private fun QuoteBox(quote: Block.Quote, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>) {
+private fun QuoteBox(quote: Block.Quote, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>, onlyForumImagesAuto: Boolean) {
     // De streep links wordt getekend in plaats van gemeten: IntrinsicSize kan niet met foto's
     // (SubcomposeAsyncImage) in het citaat en liet de app dan crashen.
     val bar = MaterialTheme.colorScheme.primary
@@ -189,14 +198,14 @@ private fun QuoteBox(quote: Block.Quote, loadImages: Boolean, onImageClick: (Str
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            PostContent(quote.blocks, loadImages, onImageClick, ignoredAuthors = ignoredAuthors)
+            PostContent(quote.blocks, loadImages, onImageClick, ignoredAuthors = ignoredAuthors, onlyForumImagesAuto = onlyForumImagesAuto)
         }
     }
 }
 
 /** Spoiler: een balk met de titel; de inhoud pas na een tik, net als op de site. */
 @Composable
-private fun SpoilerBox(spoiler: Block.Spoiler, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>) {
+private fun SpoilerBox(spoiler: Block.Spoiler, loadImages: Boolean, onImageClick: (String) -> Unit, ignoredAuthors: Set<String>, onlyForumImagesAuto: Boolean) {
     var open by rememberSaveable(spoiler.hashCode()) { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     Column(
@@ -222,7 +231,7 @@ private fun SpoilerBox(spoiler: Block.Spoiler, loadImages: Boolean, onImageClick
         }
         if (open) PostContent(
             spoiler.blocks, loadImages, onImageClick,
-            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), ignoredAuthors,
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), ignoredAuthors, onlyForumImagesAuto,
         )
     }
 }

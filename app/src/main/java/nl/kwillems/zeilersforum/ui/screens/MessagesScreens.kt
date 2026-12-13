@@ -585,7 +585,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                         IconButton(onClick = { nl.kwillems.zeilersforum.ui.ForumLinks.open(ctx, url) }) { Icon(Icons.Filled.Person, "Profiel") }
                     }
                     state.message?.let { m ->
-                        IconButton(onClick = { nl.kwillems.zeilersforum.ui.components.copyToClipboard(ctx, m.plainText, "Privébericht") }) {
+                        IconButton(onClick = { nl.kwillems.zeilersforum.ui.components.copyToClipboard(ctx, m.plainText, "Privébericht", sensitive = true) }) {
                             Icon(Icons.Outlined.ContentCopy, "Kopieer tekst")
                         }
                     }
@@ -617,7 +617,11 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                         }
                     }
                     val images = remember(m) { m.blocks.filterIsInstance<nl.kwillems.zeilersforum.data.Block.Image>().map { it.src } }
-                    PostContent(m.blocks, loadImages = true, onImageClick = { src -> onOpenImages(images, images.indexOf(src).coerceAtLeast(0)) })
+                    PostContent(
+                        m.blocks, loadImages = true,
+                        onImageClick = { src -> onOpenImages(images, images.indexOf(src).coerceAtLeast(0)) },
+                        onlyForumImagesAuto = true,
+                    )
 
                     if (m.replyForm != null) {
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
