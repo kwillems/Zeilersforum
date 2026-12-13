@@ -22,8 +22,8 @@ android {
         applicationId = "nl.kwillems.zeilersforum"
         minSdk = 26
         targetSdk = 37
-        versionCode = 321
-        versionName = "3.1.0"
+        versionCode = 322
+        versionName = "3.2.0"
         // Alleen om de updatemelding te bekijken: ./gradlew assemblePlayProef -PfakeUpdate=true
         buildConfigField("boolean", "FAKE_UPDATE", (project.findProperty("fakeUpdate") == "true").toString())
     }
