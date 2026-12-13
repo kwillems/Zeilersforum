@@ -96,6 +96,12 @@ fun EditorToolbar(
     modifier: Modifier = Modifier,
     /** Bovenaan: scheidingslijn onder de opmaakbalk in plaats van erboven. */
     atTop: Boolean = false,
+    /**
+     * Privébericht (uddeIM): alleen wat uddeIM kent, zoals de knoppen op de site: vet, cursief, onderstrepen, link,
+     * lijsten, kleur, grootte 1-4, smileys en afbeelding (zonder "https://", zie [BbEditor.pmImage]). Geen doorhalen,
+     * citaat, code, spoiler, centreren of video. Nagegaan december 2026.
+     */
+    pm: Boolean = false,
 ) {
     var showSmileys by remember { mutableStateOf(false) }
     var colorMenu by remember { mutableStateOf(false) }
@@ -115,9 +121,9 @@ fun EditorToolbar(
                 ToolButton(Icons.Filled.FormatBold, "Vet", enabled) { onFormat(BbEditor::bold) }
                 ToolButton(Icons.Filled.FormatItalic, "Cursief", enabled) { onFormat(BbEditor::italic) }
                 ToolButton(Icons.Filled.FormatUnderlined, "Onderstrepen", enabled) { onFormat(BbEditor::underline) }
-                ToolButton(Icons.Filled.FormatStrikethrough, "Doorhalen", enabled) { onFormat(BbEditor::strike) }
+                if (!pm) ToolButton(Icons.Filled.FormatStrikethrough, "Doorhalen", enabled) { onFormat(BbEditor::strike) }
                 Separator()
-                ToolButton(Icons.Filled.FormatQuote, "Citaat", enabled) { onFormat(BbEditor::quote) }
+                if (!pm) ToolButton(Icons.Filled.FormatQuote, "Citaat", enabled) { onFormat(BbEditor::quote) }
                 ToolButton(Icons.Filled.Link, "Link", enabled) { urlDialog = UrlKind.LINK }
                 ToolButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Opsomming", enabled) { onFormat { BbEditor.list(it, ordered = false) } }
                 ToolButton(Icons.Filled.FormatListNumbered, "Genummerde lijst", enabled) { onFormat { BbEditor.list(it, ordered = true) } }
@@ -147,7 +153,7 @@ fun EditorToolbar(
                 Box {
                     ToolButton(Icons.Filled.FormatSize, "Grootte", enabled) { sizeMenu = true }
                     DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                        SIZES.forEachIndexed { i, (size, label) ->
+                        SIZES.take(if (pm) 4 else SIZES.size).forEachIndexed { i, (size, label) ->
                             DropdownMenuItem(
                                 text = { Text(label, fontSize = SIZE_SP[i].sp) },
                                 onClick = { sizeMenu = false; onFormat { BbEditor.size(it, size) } },
@@ -156,7 +162,8 @@ fun EditorToolbar(
                     }
                 }
             }
-                Box(Modifier.padding(end = 4.dp)) {
+                if (pm) ToolButton(Icons.Filled.Image, "Afbeelding via link", enabled) { urlDialog = UrlKind.IMAGE }
+                if (!pm) Box(Modifier.padding(end = 4.dp)) {
                     ToolButton(Icons.Filled.MoreHoriz, "Meer", enabled) { moreMenu = true }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                         MenuRow(Icons.Filled.Image, "Afbeelding via link") { moreMenu = false; urlDialog = UrlKind.IMAGE }
@@ -198,7 +205,7 @@ fun EditorToolbar(
                 onFormat {
                     when (kind) {
                         UrlKind.LINK -> BbEditor.link(it, url, label)
-                        UrlKind.IMAGE -> BbEditor.image(it, url)
+                        UrlKind.IMAGE -> if (pm) BbEditor.pmImage(it, url) else BbEditor.image(it, url)
                         UrlKind.VIDEO -> BbEditor.video(it, url)
                     }
                 }

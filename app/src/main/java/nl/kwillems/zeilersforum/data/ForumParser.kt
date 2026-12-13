@@ -360,10 +360,61 @@ object ForumParser {
         "unsure" to "🤔", "w00t" to "🤩", "wassat" to "😮", "whistling" to "😗", "woohoo" to "🥳",
         "alien" to "👽", "angel" to "😇", "pouty" to "😤", "heart" to "❤️", "unhappy" to "😞",
         "crying" to "😢", "kiss" to "😘", "tongueout" to "😛", "evil" to "😈",
+        // Privéberichten (uddeIM): emoticon_<naam>.gif
+        "emoticon_smile" to "🙂", "emoticon_sad" to "🙁", "emoticon_tongue" to "😛", "emoticon_crossed" to "🤐",
+        "emoticon_angry" to "😠", "emoticon_blush" to "😊", "emoticon_cool" to "😎", "emoticon_heart" to "❤️",
+        "emoticon_kiss" to "😘", "emoticon_laughing" to "😄", "emoticon_shocked" to "😮", "emoticon_wink" to "😉",
+        "emoticon_wondering" to "🤔",
     )
 
     private fun isSmiley(img: Element) =
-        img.hasClass("bbcode_smiley") || img.attr("src").contains("/emoticons/")
+        img.hasClass("bbcode_smiley") || img.attr("src").contains("/emoticons/") ||
+            (img.attr("src").contains("/com_uddeim/") && img.attr("src").substringAfterLast('/').startsWith("emoticon_"))
+
+    /** Plaatjes van de smileys van de privéberichten (uddeIM). */
+    private const val PM_SMILEY_BASE = "https://zeilersforum.nl/components/com_uddeim/templates/default/images/"
+
+    /**
+     * De smileys van de privéberichten (uddeIM), zoals de smileybalk op de site ze invoegt (nagegaan december 2026).
+     * Het antwoordformulier onder een bericht heeft geen smileybalk, daarom een vaste lijst.
+     */
+    val PM_SMILEYS: List<Smiley> = listOf(
+        ":)" to "smile", ":(" to "sad", ":P" to "tongue", ":x" to "crossed", ":angry:" to "angry",
+        ":blush:" to "blush", "B)" to "cool", ":*" to "heart", ":kiss:" to "kiss", ":laugh:" to "laughing",
+        ":ohmy:" to "shocked", ";)" to "wink", ":?" to "wondering",
+    ).map { (code, name) -> Smiley(code, "${PM_SMILEY_BASE}emoticon_$name.gif") }
+
+    /**
+     * uddeIM schrijft opmaak anders dan het forum: vet/cursief/onderstreept als `span style`, grootte als `font size`,
+     * en voor een [img] met https zet het er nog eens http:// voor. Hier omgezet naar wat de weergave kent.
+     */
+    fun normalizePmBody(body: Element): Element {
+        val root = body.clone()
+        root.select("span[style]").forEach { span ->
+            val style = span.attr("style").lowercase().replace(" ", "")
+            val tag = when {
+                "font-weight:bold" in style -> "b"
+                "font-style:italic" in style -> "i"
+                "text-decoration:underline" in style -> "u"
+                else -> null
+            }
+            if (tag != null) { span.tagName(tag); span.removeAttr("style") }
+        }
+        root.select("font[size]").forEach { font ->
+            val size = font.attr("size").filter { it.isDigit() }.toIntOrNull() ?: 3
+            when {
+                size <= 2 -> { font.tagName("small"); font.removeAttr("size") }
+                size >= 4 -> { font.tagName("big"); font.removeAttr("size") }
+                else -> font.unwrap()
+            }
+        }
+        root.select("img[src]").forEach { img ->
+            // Eerst "http://https://" herstellen, daarna http als https tonen (de app haalt niets via http, en de app
+            // zet een afbeelding zonder "https://" in een privébericht, waar uddeIM "http://" voor zet).
+            img.attr("src", img.attr("src").replace(Regex("^http://(https?://)"), "$1").replace(Regex("^http:/{2,}"), "https://"))
+        }
+        return root
+    }
 
     private fun smileyText(img: Element): String {
         val name = img.attr("src").substringAfterLast('/').substringBeforeLast('.').lowercase()
@@ -396,6 +447,15 @@ object ForumParser {
     /** Of (vereenvoudigde) HTML zichtbare tekst bevat. */
     internal fun hasText(html: String): Boolean =
         org.jsoup.parser.Parser.unescapeEntities(html.replace(TAG, ""), false).isNotBlank()
+
+    /** Genummerde lijst als losse regels "1. …", "2. …" (de weergave kent geen nummers bij <ol>). */
+    private fun numberList(ol: Element) {
+        ol.children().filter { it.tagName() == "li" }.forEachIndexed { i, li ->
+            li.tagName("div")
+            li.prependText("${i + 1}. ")
+        }
+        ol.tagName("div")
+    }
 
     fun contentBlocks(root: Element): List<Block> {
         val out = mutableListOf<Block>()
@@ -459,6 +519,8 @@ object ForumParser {
                         copy.select("img").forEach { img ->
                             if (isSmiley(img)) img.replaceWith(TextNode(smileyText(img))) else img.remove()
                         }
+                        // De weergave (fromHtml) toont ook bij <ol> bolletjes: de nummers zelf ervoor zetten.
+                        copy.select("ol").forEach(::numberList)
                         if (copy.isBlock && copy.tagName() == "div") {
                             buf.append(copy.html()).append("<br>")
                         } else {
@@ -626,7 +688,7 @@ object ForumParser {
         val form = doc.selectFirst("form[name=sendeform]")?.let { f ->
             val fields = LinkedHashMap<String, String>()
             f.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
-            PostForm(postUrl = f.url("action"), fields = fields, subject = "")
+            PostForm(postUrl = f.url("action"), fields = fields, subject = "", smileys = PM_SMILEYS)
         }
         return PmMessage(
             id = Regex("messageid=(\\d+)").find(url)?.groupValues?.get(1).orEmpty(),
@@ -634,7 +696,7 @@ object ForumParser {
             partnerUrl = who?.url("href")?.let(::fixUrl),
             avatar = header.selectFirst("img.uddeim-tn")?.url("src")?.let(::fixUrl),
             date = date,
-            blocks = body?.let { contentBlocks(linkifyPlainUrls(it)) }.orEmpty(),
+            blocks = body?.let { contentBlocks(linkifyPlainUrls(normalizePmBody(it))) }.orEmpty(),
             replyForm = form,
             plainText = body?.let { plainText(it) }.orEmpty(),
         )
@@ -682,7 +744,7 @@ object ForumParser {
             else ForumException(pageError(doc) ?: "Formulier niet gevonden")
         val fields = LinkedHashMap<String, String>()
         f.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
-        return PostForm(postUrl = f.url("action"), fields = fields, subject = "")
+        return PostForm(postUrl = f.url("action"), fields = fields, subject = "", smileys = PM_SMILEYS)
     }
 
     /**

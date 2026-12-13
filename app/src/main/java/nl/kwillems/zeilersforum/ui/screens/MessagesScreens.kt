@@ -68,6 +68,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -619,9 +621,11 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                     if (m.replyForm != null) {
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         if (state.sent) Text("✓ Antwoord verzonden", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        var reply by rememberPmField(state.reply)
+                        PmToolbar(m.replyForm.smileys, { reply }, { reply = it.limited(); vm.setReply(reply.text) }, enabled = !state.sending)
                         OutlinedTextField(
-                            value = state.reply,
-                            onValueChange = vm::setReply,
+                            value = reply,
+                            onValueChange = { reply = it.limited(); vm.setReply(reply.text) },
                             label = { Text("Antwoord aan ${m.partner}") },
                             minLines = 4,
                             enabled = !state.sending,
@@ -742,8 +746,10 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                     Button(onClick = onLogin, modifier = Modifier.padding(top = 16.dp)) { Text("Inloggen") }
                 }
                 state.form == null -> ErrorPane(state.error ?: "Formulier niet gevonden", onRetry = vm::load)
-                else -> Column(
-                    Modifier.widthIn(max = 840.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                else -> Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                var text by rememberPmField(state.text)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedTextField(
@@ -754,7 +760,7 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
-                        value = state.text, onValueChange = vm::setText,
+                        value = text, onValueChange = { text = it.limited(); vm.setText(text.text) },
                         label = { Text("Bericht") },
                         minLines = 8, enabled = !state.sending,
                         supportingText = { Text("${PM_MAX - state.text.length} tekens over") },
@@ -766,7 +772,48 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                         Text("Kopie naar mijzelf")
                     }
                 }
+                // Opmaakbalk onderaan, boven het toetsenbord (zoals bij een forumbericht).
+                PmToolbar(state.form?.smileys.orEmpty(), { text }, { text = it.limited(); vm.setText(text.text) }, enabled = !state.sending)
+                }
             }
         }
     }
+}
+
+/**
+ * Tekstvak van een privébericht met cursor en selectie (nodig voor de opmaakbalk). Het tekstvak is de bron; het
+ * ViewModel krijgt elke wijziging. Alleen als het ViewModel de tekst leegmaakt (na verzenden) volgt het tekstvak.
+ * Niet bij elk verschil: tijdens snel typen loopt de tekst van het ViewModel een toetsaanslag achter, en dan zou
+ * het tekstvak letters kwijtraken.
+ */
+@Composable
+private fun rememberPmField(text: String): androidx.compose.runtime.MutableState<TextFieldValue> {
+    val field = remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    LaunchedEffect(text) {
+        if (text.isEmpty() && field.value.text.isNotEmpty()) field.value = TextFieldValue("")
+    }
+    return field
+}
+
+/** Hooguit [PM_MAX] tekens, zoals het ViewModel. */
+private fun TextFieldValue.limited() = if (text.length <= PM_MAX) this else copy(text = text.take(PM_MAX))
+
+/** De opmaakbalk met alleen wat de privéberichten (uddeIM) kennen. */
+@Composable
+private fun PmToolbar(
+    smileys: List<nl.kwillems.zeilersforum.data.Smiley>,
+    value: () -> TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    enabled: Boolean,
+) {
+    nl.kwillems.zeilersforum.ui.editor.EditorToolbar(
+        smileys = smileys,
+        selectedText = {
+            val v = value()
+            v.text.substring(minOf(v.selection.start, v.selection.end), maxOf(v.selection.start, v.selection.end))
+        },
+        onFormat = { f -> onChange(f(value())) },
+        enabled = enabled,
+        pm = true,
+    )
 }

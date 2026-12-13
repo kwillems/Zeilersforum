@@ -84,6 +84,15 @@ object BbEditor {
     }
 
     fun image(v: TextFieldValue, url: String) = insert(v, "[img]${withScheme(url)}[/img]")
+
+    /**
+     * Afbeelding in een privébericht (uddeIM): alleen https. Het adres gaat zonder "https://" de tekst in, want uddeIM
+     * zet er zelf een schema voor en maakt van een https-adres "http://https://…" (stuk, ook op de site). Een
+     * http-adres wordt eerst https. De app haalt de afbeelding altijd via https op; browsers op de site ook
+     * (getest december 2026).
+     */
+    fun pmImage(v: TextFieldValue, url: String) =
+        insert(v, "[img]${withScheme(url).replaceFirst(Regex("^https?://", RegexOption.IGNORE_CASE), "")}[/img]")
     fun video(v: TextFieldValue, url: String) = insert(v, "[video]${withScheme(url)}[/video]")
 
     /** Voegt https:// toe als een adres zonder begint (bijv. "www.zeilersforum.nl"). */
