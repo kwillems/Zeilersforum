@@ -515,6 +515,7 @@ data class PmState(
 )
 
 class PmViewModel(private val app: ZfApp, private val id: String, val box: PmBox) : ViewModel() {
+    val settings = app.settings.settings
     private val _state = MutableStateFlow(PmState())
     val state: StateFlow<PmState> = _state
 
@@ -622,7 +623,12 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         if (state.sent) Text("✓ Antwoord verzonden", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                         var reply by rememberPmField(state.reply)
-                        PmToolbar(m.replyForm.smileys, { reply }, { reply = it.limited(); vm.setReply(reply.text) }, enabled = !state.sending)
+                        // Instelling "Opmaakbalk": bovenaan = boven het antwoordvak, onderaan = eronder.
+                        val toolbarTop = vm.settings.collectAsStateWithLifecycle(initialValue = null).value?.editorToolbarTop ?: false
+                        val replyToolbar: @Composable () -> Unit = {
+                            PmToolbar(m.replyForm.smileys, { reply }, { reply = it.limited(); vm.setReply(reply.text) }, enabled = !state.sending, atTop = toolbarTop)
+                        }
+                        if (toolbarTop) replyToolbar()
                         OutlinedTextField(
                             value = reply,
                             onValueChange = { reply = it.limited(); vm.setReply(reply.text) },
@@ -633,6 +639,7 @@ fun PmScreen(vm: PmViewModel, partner: String, onBack: () -> Unit, onOpenImages:
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (!toolbarTop) replyToolbar()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Button(onClick = sendReply, enabled = !state.sending && state.reply.isNotBlank()) {
                                 if (state.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -671,6 +678,7 @@ data class PmComposeState(
 )
 
 class PmComposeViewModel(private val app: ZfApp, to: String?) : ViewModel() {
+    val settings = app.settings.settings
     private val _state = MutableStateFlow(PmComposeState(to = to.orEmpty()))
     val state: StateFlow<PmComposeState> = _state
 
@@ -748,6 +756,12 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                 state.form == null -> ErrorPane(state.error ?: "Formulier niet gevonden", onRetry = vm::load)
                 else -> Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                 var text by rememberPmField(state.text)
+                // Instelling "Opmaakbalk": bovenaan het scherm, of onderaan boven het toetsenbord (zoals bij een forumbericht).
+                val toolbarTop = vm.settings.collectAsStateWithLifecycle(initialValue = null).value?.editorToolbarTop ?: false
+                val toolbar: @Composable () -> Unit = {
+                    PmToolbar(state.form?.smileys.orEmpty(), { text }, { text = it.limited(); vm.setText(text.text) }, enabled = !state.sending, atTop = toolbarTop)
+                }
+                if (toolbarTop) toolbar()
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -772,8 +786,7 @@ fun PmComposeScreen(vm: PmComposeViewModel, onBack: () -> Unit, onSent: () -> Un
                         Text("Kopie naar mijzelf")
                     }
                 }
-                // Opmaakbalk onderaan, boven het toetsenbord (zoals bij een forumbericht).
-                PmToolbar(state.form?.smileys.orEmpty(), { text }, { text = it.limited(); vm.setText(text.text) }, enabled = !state.sending)
+                if (!toolbarTop) toolbar()
                 }
             }
         }
@@ -805,6 +818,7 @@ private fun PmToolbar(
     value: () -> TextFieldValue,
     onChange: (TextFieldValue) -> Unit,
     enabled: Boolean,
+    atTop: Boolean,
 ) {
     nl.kwillems.zeilersforum.ui.editor.EditorToolbar(
         smileys = smileys,
@@ -814,6 +828,7 @@ private fun PmToolbar(
         },
         onFormat = { f -> onChange(f(value())) },
         enabled = enabled,
+        atTop = atTop,
         pm = true,
     )
 }
