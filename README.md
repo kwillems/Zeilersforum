@@ -13,10 +13,13 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 </p>
 
 ## Functies
-- Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan / zelf gestart)
+- Tabbladen **Recent** (Recente discussies, periode instelbaar: sinds laatste bezoek, uren, week, maand, jaar of alles), **Forum** (categorieën en subcategorieën), **Zoeken** (hele bericht of alleen titels; afgelopen jaar of alles, want alles doorzoeken duurt op het forum zo'n 20 seconden) en **Mijn** (meegedaan, zelf gestart, favorieten en abonnementen)
 - Nieuw onderwerp starten vanuit een categorie
+- Favorieten en abonnementen: in het menu ⋮ van een onderwerp **Toevoegen aan favorieten** en **Abonneren op reacties** (dan stuurt het forum je een mail bij nieuwe reacties), en weer terug. De lijsten staan onder Mijn
+- Als gelezen markeren: alles in één keer (in Recent naast de tellers, en met ✓✓ rechtsboven in Forum) of per categorie (✓✓ rechtsboven in de categorie). Altijd eerst een vraag, want het geldt ook op de website en kan niet ongedaan worden gemaakt
 - Onderwerpen lezen met foto's, citaten (met wie het schreef), tabellen, smileys (als emoji), video-links, bijlagen en spoilers (ingeklapt, met Tonen); op een tablet in een leeskolom van zo'n 66 tekens per regel, in de breedte in het midden
 - In de lijsten van onderwerpen ook hoe vaak een onderwerp bekeken is
+- Vastgezette onderwerpen herken je in alle stijlen aan een speldje: in Classic onder het aantal reacties in het gele vak, in Clean als labeltje naast het aantal reacties, in Lime rechtsboven op een zwart rondje (in het donker andersom)
 - Volgorde van berichten instelbaar: **oud → nieuw** of **nieuw → oud** (knop ⇅ in een onderwerp, of via Instellingen)
 - Verder waar je was gebleven: een onderwerp opent weer bij het bericht waar je was; scrol je omhoog, dan komen de pagina's daarboven er vanzelf bij. Per volgorde aan of uit te zetten onder Instellingen → Lezen (standaard alleen bij oud → nieuw); bij nieuw → oud staan nieuwe berichten dan boven je leesplek. Links naar een bepaald bericht springen naar dat bericht
 - Nieuwe berichten: heeft een onderwerp nieuwe berichten, dan krijgen die het label "Nieuw". Bij oud → nieuw opent het onderwerp bij wat het eerst komt: waar je was gebleven, of het eerste nieuwe bericht. Verliet je het onderwerp halverwege, dan begin je dus waar je was en kom je vanzelf bij de nieuwe berichten; had je alles gelezen, dan begin je bij het eerste nieuwe bericht. Staat "verder waar je was" voor oud → nieuw uit, dan opent het altijd bij het eerste nieuwe bericht
@@ -24,10 +27,12 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
 - Naar een bepaalde pagina springen, of met de pijlen linksonder in één keer naar het begin of het einde van een onderwerp (ook bij heel lange onderwerpen)
 - Threads verbergen: zet het aan onder Instellingen → Lezen → Threads verbergen; dan staat er bij elke thread in Recent, Forum en Mijn een knop (doorgestreept oog) om die weg te halen, met "Ongedaan maken". Onder Instellingen zie je welke threads verborgen zijn en kun je ze weer tonen
 - Leden negeren: via ⋮ bij een bericht. Hun berichten en citaten worden ingeklapt (met Tonen), hun onderwerpen en privéberichten weggelaten. Alleen op je eigen toestel; terugdraaien onder Instellingen → Lezen → Genegeerde leden
-- Berichten melden aan de moderators: via ⋮ bij een bericht, met een reden en eventueel een toelichting (het meldformulier van het forum; alleen als je bent ingelogd)
+- Via ⋮ bij een bericht: **Kopieer tekst** en **Kopieer link naar dit bericht**. Tekst in een bericht selecteer je met lang indrukken. Via ⋮ van een onderwerp: **Openen in browser**
+- Berichten melden aan de moderators: via ⋮ bij een bericht, met een reden en eventueel een toelichting (ingelogd via het meldformulier van het forum, als gast per e-mail aan de beheerders)
 - Fotoviewer met zoomen en vegen
 - "Wie leest er mee?" bovenaan een onderwerp (als je bent ingelogd)
-- Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht, met teller voor ongelezen berichten
+- Privéberichten (uddeIM): postvak in, verzonden, lezen, beantwoorden, nieuw bericht, met teller voor ongelezen berichten. Losse adressen in een bericht zijn klikbaar (uddeIM doet dat zelf niet). Het scherm sluit pas als het forum het verzenden bevestigt; anders blijft je tekst staan met de vraag eerst bij Verzonden te kijken. Een privébericht kopieer je met de knop bovenaan
+- Opmaak in privéberichten: een opmaakbalk met alleen wat uddeIM kent (vet, cursief, onderstrepen, link, lijsten, kleur, grootte, afbeelding via een link en de eigen smileys van uddeIM; geen doorhalen, citaat, code, spoiler of centreren). Afbeeldingen alleen via https. Plaatjes van andere sites dan zeilersforum.nl laden in een privébericht pas na een tik, zodat een afzender niet kan zien wanneer je het bericht opent
 - Privéberichten verwijderen: naar links vegen, of meerdere tegelijk via **Selecteren** rechtsboven (of lang indrukken) met **Alles selecteren**; altijd met **Ongedaan maken**. Verwijderde berichten staan nog 48 uur in de **Prullenbak** (derde keuze naast Postvak in en Verzonden), vanwaar je ze kunt **terugzetten**. Lezen en definitief verwijderen kan daar niet, net als op de site
 - Foto's in berichten: altijd laden, alleen via wifi, of pas na een tik op "Foto bekijken" (Instellingen → Lezen)
 - Drie stijlen, te kiezen onder Instellingen → Uiterlijk, elk licht, donker of zoals je toestel staat:
@@ -36,14 +41,24 @@ De versie voor iPhone en iPad staat in een eigen repo: [Zeilersforum-iOS](https:
   - **Lime**: onderwerpen als tegels in rijen naast elkaar (rechtop twee, in de breedte drie), tegels met nieuwe berichten in zachtgeel met het aantal groot erop, een zwevend menu onderaan en bovenaan het zeillogo. Recent begint met een begroeting en een geel blok met nieuwe reacties in de onderwerpen waaraan je hebt meegedaan
 - Instelbaar app-icoon (twaalf varianten met de twee zeilen) via Instellingen → Uiterlijk → App-icoon
 - Inloggen (wachtwoord versleuteld met de Android Keystore), automatisch opnieuw inloggen
+- Onder Instellingen: de forumregels, de normen voor kindveiligheid, het privacybeleid, contact met de beheerders, en account verwijderen (per e-mail aan de beheerders)
 - Reageren en citeren, met bijlagen: foto's (verkleind tot max. 1024 px, net als op het forum zelf) en bestanden van de typen die het forum toestaat (pdf, gpx, docx, xlsx, zip en meer; max. 6 per bericht); een foto zet je met "Invoegen" op de plek van de cursor in je tekst
 - Emoji: het forum kan tekens van 4 bytes niet opslaan (de database gebruikt utf8mb3) en geeft dan de fout "Illegal mix of collations". De app zet gezichtjes waar het forum een smiley voor heeft om naar die smiley (🙂 wordt `:)`, 😉 wordt `;)`), en laat andere emoji zoals 👍 weg, na een waarschuwing vooraf. Tekens als ☺, ❤ en ⛵ werken gewoon
-- Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven
+- Opmaakbalk bij het berichtveld (vet, cursief, onderstrepen, doorhalen, citaat, link, lijsten, kleur, grootte, en onder "Meer" afbeelding, video, code, spoiler en centreren), de smileys van het forum, en een Voorbeeld dat het forum zelf opmaakt. De opmaakbalk staat onderaan (boven het toetsenbord) of bovenaan: Instellingen → Schrijven (ook bij privéberichten)
 - Het schrijfvak staat bij het onderwerp, zodat je tijdens het schrijven kunt blijven lezen en scrollen: onder het onderwerp, met een greep om het groter of kleiner te slepen; op een brede tablet (liggend) ernaast, met een greep op de scheidslijn en de knop Breder/Smaller. "Citeren" bij een ander bericht voegt het citaat toe aan wat je al schrijft. Met de knop Volledig scherm vult het schrijfvak het hele scherm, en met dezelfde knop ga je terug. De app onthoudt je laatste keuze (volledig scherm of niet, en de gesleepte maat) voor de volgende keer
 - Eigen berichten bewerken en verwijderen, zolang de site dat toestaat; bij bewerken kun je ook bijlagen weghalen of toevoegen
 - Forumlinks openen in de app
 - Updates via de Google Play Store. Staat er een nieuwere versie klaar, dan meldt de app dat bovenaan Recent (via Googles eigen "In-app updates", hooguit eens per uur), met "Bijwerken" naar de Play Store en "Later". De app downloadt en installeert zelf niets. De melding bekijken in een testversie: `./gradlew assemblePlayProef -PfakeUpdate=true`
+- Veilig: zie [Veiligheid en privacy](#veiligheid-en-privacy)
 - Snel: pagina's worden één keer ingelezen, de app wordt bij het bijwerken meteen naar machinecode vertaald, en je blijft ingelogd via "onthoud mij" (zie [Snelheid](#snelheid))
+
+## Veiligheid en privacy
+- De app praat alleen met zeilersforum.nl, en alleen via https. Links in berichten openen alleen als https, http of mailto; forumlinks alleen naar een onderwerp.
+- Wachtwoord, cookies en de bewaarde pagina's staan versleuteld op het toestel (Android Keystore) en gaan niet mee in de back-up.
+- Uitloggen wist inlog, cookies, bewaarde pagina's en foto's, en logt ook op het forum uit. Lukt het wissen niet aantoonbaar, dan logt de app niet meer vanzelf in tot je zelf inlogt.
+- Wat je doet, hoort bij het account waarmee je het begon: na uitloggen of een ander account wordt een oud formulier of een oude actie (favoriet, verwijderen) niet meer verstuurd, en een actie gaat nooit vanzelf een tweede keer.
+- Foto's worden niet uit het eigen netwerk van de lezer gehaald en zijn hooguit 25 MB; de fotocache hoort bij één sessie.
+- Geen advertenties, geen trackers, geen analyse. Bibliotheken worden bij elke push gecontroleerd op bekende lekken (OSV-Scanner), en Gradle controleert alle onderdelen aan vaste controlesommen.
 
 ## Installeren
 De app staat in de **Google Play Store**: [Zeilersforum in Google Play](https://play.google.com/store/apps/details?id=nl.kwillems.zeilersforum). Installeer hem daar; de Play Store zorgt ook voor de updates.
@@ -107,6 +122,8 @@ Voor de Play Store: `scripts/maak-play.sh` vraagt het wachtwoord van de uploadsl
 | `data/ForumText.kt` | Tekst klaarmaken voor het forum: emoji naar smileys, of weglaten wat de database niet kan opslaan |
 | `data/IgnoredUsers.kt` | Leden die je negeert (alleen op het toestel) |
 | `data/CredentialStore.kt` | Versleutelde opslag van gebruikersnaam en wachtwoord |
+| `data/SessionGuard.kt` | Sessienummer: wat bij een vorig account hoort, wordt niet meer verstuurd of bewaard |
+| `ui/screens/TopicComposer.kt` | Het schrijfvak bij het onderwerp (greep, Breder/Smaller, volledig scherm) |
 | `ui/screens/*` | De schermen |
 
 Verandert de website, dan hoeft meestal alleen `ForumParser.kt` aangepast te worden.
