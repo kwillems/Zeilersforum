@@ -36,6 +36,8 @@ data class TopicsPage(
     val subcategories: List<Category> = emptyList(),
     /** Link "Nieuw onderwerp" (alleen als je bent ingelogd en het mag). */
     val createUrl: String? = null,
+    /** Knop "Markeer forum als gelezen" van een categorie (alleen ingelogd; met de beveiligingscode van de site). */
+    val markReadUrl: String? = null,
     val title: String = "",
     val loggedIn: Boolean = false,
 )

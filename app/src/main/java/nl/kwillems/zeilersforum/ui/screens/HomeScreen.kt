@@ -90,6 +90,7 @@ import nl.kwillems.zeilersforum.ZfApp
 import nl.kwillems.zeilersforum.data.Category
 import nl.kwillems.zeilersforum.data.PmBox
 import nl.kwillems.zeilersforum.data.PmSummary
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.outlined.Mail
@@ -169,6 +170,34 @@ fun HomeScreen(
     val openTopic: (TopicSummary) -> Unit = { onOpenTopic(it.url, it.title, it.lastPostUrl, it.newCount) }
 
     val lime = nl.kwillems.zeilersforum.ui.zf.lime
+    // "Markeer alles als gelezen" (Recent en Forum): eerst bevestigen, want het is op de site niet terug te draaien.
+    var confirmMarkRead by remember { mutableStateOf(false) }
+    var markReadDone by remember { mutableIntStateOf(0) }
+    // Forum: één tik naar de bevestiging (lang indrukken toont de naam).
+    val forumMenu: @Composable () -> Unit = {
+        if (loggedIn) nl.kwillems.zeilersforum.ui.components.TipIconButton("Alles als gelezen markeren", { confirmMarkRead = true }) {
+            Icon(Icons.Filled.DoneAll, "Alles als gelezen markeren", tint = nl.kwillems.zeilersforum.ui.zf.onBar)
+        }
+    }
+    if (confirmMarkRead) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmMarkRead = false },
+        title = { Text("Alles als gelezen markeren?") },
+        text = { Text("Alle berichten op het forum tellen dan als gelezen, ook op de website. Dit kun je niet ongedaan maken.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmMarkRead = false
+                scope.launch {
+                    runCatching { app.forum.markAllRead() }
+                        .onSuccess {
+                            markReadDone++
+                            android.widget.Toast.makeText(homeCtx, "Alles is als gelezen gemarkeerd", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { e -> android.widget.Toast.makeText(homeCtx, e.message ?: "Dat lukte niet", android.widget.Toast.LENGTH_LONG).show() }
+                }
+            }) { Text("Markeren") }
+        },
+        dismissButton = { TextButton(onClick = { confirmMarkRead = false }) { Text("Annuleren") } },
+    )
     // ViewModels worden pas aangemaakt (en laden pas) als het tabblad voor het eerst wordt geopend.
     NavigationSuiteScaffold(
         // Lime: geen gewone menubalk, maar een zwevende pil onderaan (zie FloatingNav).
@@ -193,6 +222,13 @@ fun HomeScreen(
         },
     ) {
         val actions: @Composable () -> Unit = {
+            // Tandwiel en dan de avatar helemaal rechts (zoals in de meeste apps); knoppen van het scherm links ervan.
+            IconButton(onClick = onSettings) {
+                // Oranje stipje zolang er een nieuwere versie in de Play Store staat (ook na "Later").
+                BadgedBox(badge = { if (updateAvailable) nl.kwillems.zeilersforum.ui.components.UpdateDot(ring = nl.kwillems.zeilersforum.ui.zf.bar) }) {
+                    Icon(Icons.Filled.Settings, if (updateAvailable) "Instellingen, er is een nieuwe versie" else "Instellingen")
+                }
+            }
             IconButton(onClick = onLogin) {
                 val av = avatar
                 if (loggedIn && av != null) {
@@ -211,12 +247,6 @@ fun HomeScreen(
                         Icons.Filled.AccountCircle, if (loggedIn) "Account" else "Inloggen",
                         tint = nl.kwillems.zeilersforum.ui.zf.onBar.copy(alpha = if (loggedIn) 1f else 0.8f),
                     )
-                }
-            }
-            IconButton(onClick = onSettings) {
-                // Oranje stipje zolang er een nieuwere versie in de Play Store staat (ook na "Later").
-                BadgedBox(badge = { if (updateAvailable) nl.kwillems.zeilersforum.ui.components.UpdateDot(ring = nl.kwillems.zeilersforum.ui.zf.bar) }) {
-                    Icon(Icons.Filled.Settings, if (updateAvailable) "Instellingen, er is een nieuwe versie" else "Instellingen")
                 }
             }
         }
@@ -239,6 +269,7 @@ fun HomeScreen(
                     val url = app.forum.recentUrl(period.sel)
                     val recentVm = viewModel(key = "recent") { TopicListViewModel(app, url) }
                     LaunchedEffect(url) { recentVm.switchTo(url) }
+                    LaunchedEffect(markReadDone) { if (markReadDone > 0) recentVm.refresh() }
                     val recentState by recentVm.state.collectAsStateWithLifecycle()
                     // Lime: het gele blok toont nieuwe reacties in de onderwerpen waaraan je hebt meegedaan.
                     val mineTopics: List<TopicSummary>? = if (lime && loggedIn) {
@@ -260,19 +291,27 @@ fun HomeScreen(
                                 topics = recentState.topics, period = period, pmUnread = pmUnread ?: 0, loggedIn = loggedIn, mine = mineTopics,
                                 onContinue = openTopic, onMessages = { tab = Tab.MESSAGES.ordinal }, onMine = { tab = Tab.MINE.ordinal },
                                 onPeriod = { p -> scope.launch { app.settings.setRecentPeriod(p) } },
+                                onMarkRead = { confirmMarkRead = true },
                             )
                         } else item {
-                            SectionLabel(
-                                if (period == RecentPeriod.SINCE_LAST_VISIT) "Recente discussies"
-                                else "Recente discussies · ${period.label.lowercase()}",
-                                first = true,
-                            )
+                            // Classic en Clean: "Markeer als gelezen" rechts naast het kopje, als er iets nieuw is.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SectionLabel(
+                                    if (period == RecentPeriod.SINCE_LAST_VISIT) "Recente discussies"
+                                    else "Recente discussies · ${period.label.lowercase()}",
+                                    first = true, modifier = Modifier.weight(1f),
+                                )
+                                if (loggedIn && recentState.topics.any { it.newCount > 0 }) {
+                                    TextButton(onClick = { confirmMarkRead = true }) { Text("Markeer als gelezen") }
+                                }
+                            }
                         }
                     })
                 }
             }
-            Tab.FORUM -> TabScaffold("Forum", actions) { mod ->
+            Tab.FORUM -> TabScaffold("Forum", { forumMenu(); actions() }) { mod ->
                 val indexVm = viewModel(key = "index") { ForumIndexViewModel(app) }
+                LaunchedEffect(markReadDone) { if (markReadDone > 0) indexVm.load() }
                 ForumIndexContent(indexVm, onOpenCategory, mod)
             }
             Tab.SEARCH -> TabScaffold("Zoeken", actions) { mod ->
@@ -287,10 +326,11 @@ fun HomeScreen(
                 "Privéberichten",
                 // Rechtsboven "Selecteren", zoals "Selecteer" op de iPhone en iPad; lang indrukken kan ook.
                 actions = {
-                    actions()
+                    // Links van tandwiel en avatar, zodat de avatar helemaal rechts blijft.
                     if (loggedIn && !pmSelecting && pmState.box != nl.kwillems.zeilersforum.data.PmBox.TRASH && pmState.items.isNotEmpty()) TextButton(onClick = { pmVm.startSelecting() }) {
                         Text("Selecteren", color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     }
+                    actions()
                 },
                 fab = {
                     if (loggedIn) ExtendedFloatingActionButton(
@@ -333,6 +373,8 @@ private fun LimeHeader(
     onMessages: () -> Unit,
     onMine: () -> Unit,
     onPeriod: (RecentPeriod) -> Unit,
+    /** "Markeer als gelezen" naast de tellers (alleen ingelogd en als er iets nieuw is). */
+    onMarkRead: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -343,15 +385,19 @@ private fun LimeHeader(
         Text(hello, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         // Op één regel, zodat de onderwerpen hoger op het scherm beginnen.
         val big = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
-        Text(
-            if (newTotal > 0) androidx.compose.ui.text.buildAnnotatedString {
-                append("$newTotal nieuw")
-                withStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurfaceVariant)) {
-                    append(" in ${withNew.size} " + (if (withNew.size == 1) "onderwerp" else "onderwerpen"))
-                }
-            } else androidx.compose.ui.text.AnnotatedString("Alles gelezen"),
-            style = big, color = cs.onSurface, modifier = Modifier.padding(top = 2.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (newTotal > 0) androidx.compose.ui.text.buildAnnotatedString {
+                    append("$newTotal nieuw")
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurfaceVariant)) {
+                        append(" in ${withNew.size} " + (if (withNew.size == 1) "onderwerp" else "onderwerpen"))
+                    }
+                } else androidx.compose.ui.text.AnnotatedString("Alles gelezen"),
+                style = big, color = cs.onSurface, modifier = Modifier.padding(top = 2.dp).weight(1f),
+            )
+            // Precies waar je de tellers ziet: alles in één keer als gelezen markeren (met bevestiging).
+            if (loggedIn && newTotal > 0) TextButton(onClick = onMarkRead) { Text("Markeer als gelezen") }
+        }
 
         // Tegels: groot geel blok met nieuwe reacties in jouw onderwerpen (niet ingelogd: de drukste categorie),
         // rechts twee kleine.

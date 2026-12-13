@@ -82,6 +82,8 @@ data class TopicListState(
     val topics: List<TopicSummary> = emptyList(),
     val subcategories: List<Category> = emptyList(),
     val createUrl: String? = null,
+    /** Categorie als gelezen markeren (knop van de site). */
+    val markReadUrl: String? = null,
     val page: Int = 0,
     val totalPages: Int = 1,
     val perPage: Int = 40,
@@ -131,7 +133,7 @@ class TopicListViewModel(
                 app.forum.cachedTopicList(baseUrl, 1, _state.value.perPage)?.let { p ->
                     _state.update {
                         TopicListState(
-                            title = p.title, topics = p.topics, subcategories = p.subcategories, createUrl = p.createUrl,
+                            title = p.title, topics = p.topics, subcategories = p.subcategories, createUrl = p.createUrl, markReadUrl = p.markReadUrl,
                             page = p.page, totalPages = p.totalPages, perPage = p.perPage, refreshing = true,
                         )
                     }
@@ -142,7 +144,7 @@ class TopicListViewModel(
                 .onSuccess { p ->
                     _state.update {
                         TopicListState(
-                            title = p.title, topics = p.topics, subcategories = p.subcategories, createUrl = p.createUrl,
+                            title = p.title, topics = p.topics, subcategories = p.subcategories, createUrl = p.createUrl, markReadUrl = p.markReadUrl,
                             page = p.page, totalPages = p.totalPages, perPage = p.perPage,
                         )
                     }

@@ -780,6 +780,32 @@ class ForumRepository(
         return flags.takeIf { it.hasAny }
     }
 
+    /**
+     * "Markeer alles als gelezen": het formulier van de forumindex versturen. Daarna tellen alle berichten als gelezen
+     * (op de site niet terug te draaien); de opgeslagen lijsten worden weggegooid zodat de tellers verdwijnen.
+     */
+    suspend fun markAllRead() {
+        val epoch = session.current()
+        val html = forumPage(INDEX_URL)
+        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+        val form = withContext(Dispatchers.Default) { ForumParser.markAllReadForm(ForumParser.document(html, INDEX_URL)) }
+            ?: throw ForumException("De knop \"Markeer alles als gelezen\" staat niet op het forum")
+        if (!ForumUrls.isForum(form.postUrl)) throw ForumException("Alleen het forum")
+        val body = FormBody.Builder().apply { form.fields.forEach { (k, v) -> add(k, v) } }.build()
+        val (result, _) = postWithUrl(form.postUrl, body, epoch)
+        if (!ForumParser.isLoggedIn(result)) throw NotLoggedInException()
+        listPrefetch.clear()
+        pageCache?.let { c -> listOf(RECENT_URL, INDEX_URL).forEach { runCatching { c.remove(cacheKey(it)) } } }
+    }
+
+    /** "Markeer forum als gelezen" voor één categorie, via de knop van de site ([TopicsPage.markReadUrl]). */
+    suspend fun markCategoryRead(markReadUrl: String, categoryUrl: String) {
+        val html = getAsMember(markReadUrl, landHere = false)
+        if (!ForumParser.isLoggedIn(html)) throw NotLoggedInException()
+        listPrefetch.clear()
+        pageCache?.let { c -> listOf(categoryUrl, RECENT_URL, INDEX_URL).forEach { runCatching { c.remove(cacheKey(it)) } } }
+    }
+
     /** Verwijdert een eigen bericht via de link "Verwijder" (bevat het beveiligingstoken van de site). */
     suspend fun deletePost(deleteUrl: String) {
         val html = getAsMember(deleteUrl, landHere = false)

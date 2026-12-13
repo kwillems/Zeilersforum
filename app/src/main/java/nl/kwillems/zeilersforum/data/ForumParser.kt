@@ -61,6 +61,7 @@ object ForumParser {
             perPage = perPage(doc, default = 40),
             subcategories = categoryRows(doc.select("table.kblocktable[id^=kcat] tr[id^=kcat]")),
             createUrl = doc.selectFirst("a[href*=/topic/create], a[href*=layout=create]")?.url("href"),
+            markReadUrl = doc.selectFirst("a[href*=/task-markread]")?.url("href")?.let(::fixUrl),
             title = doc.selectFirst("div.kheader h1 span, div.kheader h2 span")?.text()?.trim().orEmpty(),
             loggedIn = isLoggedIn(doc),
         )
@@ -166,6 +167,18 @@ object ForumParser {
             forumUrl = forum?.url("href")?.let(::fixUrl),
             flags = topicFlags(doc),
         )
+    }
+
+    /**
+     * Het formulier "Markeer alles als gelezen" op de forumindex (alleen ingelogd): actie + verborgen velden, met de
+     * beveiligingscode van de site. Zoals gezien op 13 december 2026: POST naar /index.php/forum-125, task=markread.
+     */
+    fun markAllReadForm(doc: Document): PostForm? {
+        val f = doc.selectFirst("form[name=markAllForumsRead]") ?: return null
+        val fields = LinkedHashMap<String, String>()
+        f.select("input[type=hidden]").forEach { if (it.attr("name").isNotBlank()) fields[it.attr("name")] = it.attr("value") }
+        if (fields["task"] != "markread") return null
+        return PostForm(postUrl = fixUrl(f.url("action")), fields = fields, subject = "")
     }
 
     /**
