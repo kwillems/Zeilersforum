@@ -2,6 +2,7 @@ package nl.kwillems.zeilersforum.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,6 +24,13 @@ data class Settings(
     val searchPeriod: SearchPeriod = SearchPeriod.YEAR,
     /** Opmaakbalk bovenaan (boven het berichtveld) in plaats van onderaan (boven het toetsenbord). */
     val editorToolbarTop: Boolean = false,
+    /**
+     * Schrijfvak bij het onderwerp, zoals je het de vorige keer achterliet: volledig scherm, en de gesleepte hoogte
+     * (onder elkaar) en breedte (naast elkaar). Geen instelling: de app onthoudt het.
+     */
+    val composerFull: Boolean = false,
+    val composerHeight: Float = 0.5f,
+    val composerWidth: Float = 0.45f,
     /** Knop bij elk onderwerp in de lijsten om het te verbergen; verborgen onderwerpen weglaten. */
     val hideTopics: Boolean = false,
 ) {
@@ -66,6 +74,9 @@ class SettingsRepository(private val context: Context) {
             resumeNewestFirst = p[RESUME_NEWEST] ?: (p[RESUME_MODE] == "ALWAYS"),
             searchPeriod = p[SEARCH_PERIOD]?.let { runCatching { SearchPeriod.valueOf(it) }.getOrNull() } ?: SearchPeriod.YEAR,
             editorToolbarTop = p[EDITOR_TOOLBAR_TOP] ?: false,
+            composerFull = p[COMPOSER_FULL] ?: false,
+            composerHeight = p[COMPOSER_HEIGHT] ?: 0.5f,
+            composerWidth = p[COMPOSER_WIDTH] ?: 0.45f,
             hideTopics = p[HIDE_TOPICS] ?: false,
         )
     }
@@ -82,6 +93,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setResumeNewestFirst(v: Boolean) = context.dataStore.edit { it[RESUME_NEWEST] = v }
     suspend fun setSearchPeriod(v: SearchPeriod) = context.dataStore.edit { it[SEARCH_PERIOD] = v.name }
     suspend fun setEditorToolbarTop(v: Boolean) = context.dataStore.edit { it[EDITOR_TOOLBAR_TOP] = v }
+    suspend fun setComposerLayout(full: Boolean, height: Float, width: Float) = context.dataStore.edit {
+        it[COMPOSER_FULL] = full; it[COMPOSER_HEIGHT] = height; it[COMPOSER_WIDTH] = width
+        // De vroegere instelling "Schrijfvak bij reageren" (alleen in testversies geweest).
+        it.remove(COMPOSE_SPLIT)
+    }
     suspend fun setHideTopics(v: Boolean) = context.dataStore.edit { it[HIDE_TOPICS] = v }
     suspend fun setImageMode(v: ImageMode) = context.dataStore.edit { it[IMAGE_MODE] = v.name; it.remove(IMAGES) }
 
@@ -103,6 +119,10 @@ class SettingsRepository(private val context: Context) {
         val RESUME_NEWEST = booleanPreferencesKey("resume_newest_first")
         val SEARCH_PERIOD = stringPreferencesKey("search_period")
         val EDITOR_TOOLBAR_TOP = booleanPreferencesKey("editor_toolbar_top")
+        val COMPOSE_SPLIT = booleanPreferencesKey("compose_split")
+        val COMPOSER_FULL = booleanPreferencesKey("composer_full")
+        val COMPOSER_HEIGHT = floatPreferencesKey("composer_height")
+        val COMPOSER_WIDTH = floatPreferencesKey("composer_width")
         val HIDE_TOPICS = booleanPreferencesKey("hide_topics")
     }
 }

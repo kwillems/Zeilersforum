@@ -134,6 +134,8 @@ fun TopicScreen(
     onLogin: () -> Unit,
     onOpenTopic: (String) -> Unit,
     onOpenCategory: (url: String, name: String) -> Unit,
+    /** Er staat een schrijfvak open bij dit onderwerp: dan geen knop "Reageren" (er kan er maar één open). */
+    composing: Boolean = false,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle(initialValue = Settings())
@@ -404,6 +406,7 @@ fun TopicScreen(
         floatingActionButton = {
             val reply = state.replyUrl
             when {
+                composing -> Unit
                 state.loggedIn && reply != null -> ExtendedFloatingActionButton(
                     onClick = { onReply(reply, state.title, null) },
                     icon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },

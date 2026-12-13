@@ -7,6 +7,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -130,20 +133,54 @@ fun ZfNavHost(app: ZfApp, deepLink: String?, onDeepLinkHandled: () -> Unit) {
             val route = entry.toRoute<TopicRoute>()
             val vm = viewModel { TopicViewModel(app, route.url, route.title, route.lastPageUrl, route.newCount) }
             val refresh = entry.savedStateHandle.getStateFlow(REFRESH_KEY, false)
-            TopicScreen(
-                vm = vm,
-                refreshRequest = refresh,
-                onRefreshHandled = { entry.savedStateHandle[REFRESH_KEY] = false },
-                onBack = { if (!nav.popBackStack()) nav.navigate(TopicsRoute) },
-                onOpenImages = { list, index ->
-                    Gallery.images = list
-                    nav.navigate(ImagesRoute(index))
+            // Het schrijfvak staat bij het onderwerp, zoals je het de vorige keer achterliet.
+            val s = app.settings.settings.collectAsStateWithLifecycle(initialValue = null).value
+            val layoutScope = androidx.compose.runtime.rememberCoroutineScope()
+            nl.kwillems.zeilersforum.ui.screens.TopicWithComposer(
+                remembered = s?.let { Triple(it.composerFull, it.composerHeight, it.composerWidth) },
+                onLayoutChange = { full, h, w -> layoutScope.launch { app.settings.setComposerLayout(full, h, w) } },
+                topic = { composing, reply, edit ->
+                    TopicScreen(
+                        vm = vm,
+                        refreshRequest = refresh,
+                        onRefreshHandled = { entry.savedStateHandle[REFRESH_KEY] = false },
+                        onBack = { if (!nav.popBackStack()) nav.navigate(TopicsRoute) },
+                        onOpenImages = { list, index ->
+                            Gallery.images = list
+                            nav.navigate(ImagesRoute(index))
+                        },
+                        onReply = { replyUrl, title, quote -> reply(replyUrl, title, quote) },
+                        onEdit = { editUrl, title -> edit(editUrl, title) },
+                        onLogin = { nav.navigate(LoginRoute) },
+                        onOpenTopic = { url -> openTopic(url) },
+                        onOpenCategory = { url, name -> openCategory(url, name) },
+                        composing = composing,
+                    )
                 },
-                onReply = { replyUrl, title, quote -> nav.navigate(ReplyRoute(replyUrl, title, quote)) },
-                onEdit = { editUrl, title -> nav.navigate(ReplyRoute(editUrl, title, edit = true)) },
-                onLogin = { nav.navigate(LoginRoute) },
-                onOpenTopic = { url -> openTopic(url) },
-                onOpenCategory = { url, name -> openCategory(url, name) },
+                composer = { request, pendingQuote, quoteHandled, close, controls ->
+                    // Eén ViewModel per schrijfvak, bewaard bij dit onderwerp (overleeft draaien van het scherm).
+                    val replyVm = viewModel(key = "compose-${request.key}") {
+                        ReplyViewModel(app, request.url, request.title, request.quote, newTopic = false, edit = request.edit)
+                    }
+                    androidx.compose.runtime.LaunchedEffect(pendingQuote) {
+                        pendingQuote?.let { replyVm.appendQuote(it); quoteHandled() }
+                    }
+                    val replyState by replyVm.state.collectAsStateWithLifecycle()
+                    val tryClose = nl.kwillems.zeilersforum.ui.screens.rememberComposerCloseGuard(
+                        hasText = replyState.text.isNotBlank() && replyState.text.trim() != request.quote?.trim(),
+                        close = close,
+                    )
+                    ReplyScreen(
+                        vm = replyVm,
+                        onBack = tryClose,
+                        onPosted = {
+                            close()
+                            entry.savedStateHandle[REFRESH_KEY] = true
+                        },
+                        onLogin = { nav.navigate(LoginRoute) },
+                        controls = controls,
+                    )
+                },
             )
         }
         composable<ImagesRoute> { entry ->

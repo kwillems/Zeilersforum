@@ -42,6 +42,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -184,6 +188,13 @@ class ReplyViewModel(
     }
 
     fun setText(t: TextFieldValue) = _state.update { it.copy(textField = t) }
+
+    /** Citaat bij een al open schrijfvak ("Citeer" bij een ander bericht): achter de lopende tekst, cursor erachter. */
+    fun appendQuote(q: String) = _state.update {
+        val t = it.textField.text
+        val nt = t + (if (t.isEmpty() || t.endsWith("\n")) "" else "\n") + q
+        it.copy(textField = TextFieldValue(nt, TextRange(nt.length)))
+    }
 
     /** Opmaak uit de opmaakbalk toepassen op het berichtveld (zie [nl.kwillems.zeilersforum.ui.editor.BbEditor]). */
     fun format(f: (TextFieldValue) -> TextFieldValue) = _state.update { it.copy(textField = f(it.textField)) }
@@ -428,7 +439,14 @@ class ReplyViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: String?) -> Unit, onLogin: () -> Unit) {
+fun ReplyScreen(
+    vm: ReplyViewModel,
+    onBack: () -> Unit,
+    onPosted: (newTopicUrl: String?) -> Unit,
+    onLogin: () -> Unit,
+    /** Schrijfvak bij het onderwerp: knoppen voor breder/smaller en volledig scherm. */
+    controls: ComposerControls? = null,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val toolbarTop = vm.settings.collectAsStateWithLifecycle(initialValue = null).value?.editorToolbarTop ?: false
     val ctx = LocalContext.current
@@ -462,6 +480,25 @@ fun ReplyScreen(vm: ReplyViewModel, onBack: () -> Unit, onPosted: (newTopicUrl: 
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.Close, "Annuleren") } },
                 actions = {
+                    controls?.let { c ->
+                        c.wide?.let { wide ->
+                            TextButton(onClick = c.toggleWide) {
+                                Icon(
+                                    if (wide) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    null, Modifier.size(18.dp),
+                                )
+                                Text(if (wide) "Smaller" else "Breder", Modifier.padding(start = 4.dp))
+                            }
+                        }
+                        nl.kwillems.zeilersforum.ui.components.TipIconButton(
+                            if (c.full) "Terug naar het onderwerp" else "Volledig scherm", onClick = c.toggleFull,
+                        ) {
+                            Icon(
+                                if (c.full) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                if (c.full) "Terug naar het onderwerp" else "Volledig scherm",
+                            )
+                        }
+                    }
                     if (state.sending) {
                         CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = nl.kwillems.zeilersforum.ui.zf.onBar)
                     } else {
