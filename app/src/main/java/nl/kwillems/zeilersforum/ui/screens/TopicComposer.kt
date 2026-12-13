@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -153,26 +152,35 @@ fun TopicWithComposer(
                                 ),
                             )
                         }
+                        // Ruimte voor de greep (die zelf als apart vak bovenop ligt, zie hieronder).
                         if (full) content()
                         else if (sideBySide) androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                            Handle(
-                                vertical = false,
-                                minOffset = (widthNow - wHi) * totalWidthPx,
-                                maxOffset = (widthNow - wLo) * totalWidthPx,
-                            ) { dx -> widthFraction = (widthNow - dx / totalWidthPx).coerceIn(wLo, wHi) }
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(HandleThickness).fillMaxHeight())
                             Box(Modifier.weight(1f).fillMaxHeight()) { content() }
                         } else androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                            Handle(
-                                vertical = true,
-                                minOffset = (fraction - 0.9f) * totalPx,
-                                maxOffset = (fraction - 0.25f) * totalPx,
-                            ) { dy -> fraction = (fraction - dy / totalPx).coerceIn(0.25f, 0.9f) }
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(HandleThickness).fillMaxWidth())
                             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                         }
                     }
                 },
+                {
+                    // De greep: een smalle streep om te zien, maar een ruim grijpvlak (44dp) dat over de rand van
+                    // onderwerp en schrijfvak heen valt, zodat hij ook "pakt" als je er net naast tikt.
+                    if (request != null && !full) {
+                        if (sideBySide) Handle(
+                            vertical = false,
+                            minOffset = (widthNow - wHi) * totalWidthPx,
+                            maxOffset = (widthNow - wLo) * totalWidthPx,
+                        ) { dx -> widthFraction = (widthNow - dx / totalWidthPx).coerceIn(wLo, wHi) }
+                        else Handle(
+                            vertical = true,
+                            minOffset = (fraction - 0.9f) * totalPx,
+                            maxOffset = (fraction - 0.25f) * totalPx,
+                        ) { dy -> fraction = (fraction - dy / totalPx).coerceIn(0.25f, 0.9f) }
+                    }
+                },
             ),
-        ) { (topicMeasurables, composeMeasurables), constraints ->
+        ) { (topicMeasurables, composeMeasurables, handleMeasurables), constraints ->
             val w = constraints.maxWidth
             val h = constraints.maxHeight
             val c = composeMeasurables.firstOrNull()
@@ -189,12 +197,19 @@ fun TopicWithComposer(
                 val cw = (w * shownWidth).toInt()
                 val tp = topicMeasurables.first().measure(Constraints.fixed(w - cw, h))
                 val cp = c.measure(Constraints.fixed(cw, h))
-                layout(w, h) { tp.place(0, 0); cp.place(w - cw, 0) }
+                val grab = HandleGrab.roundToPx()
+                val hp = handleMeasurables.firstOrNull()?.measure(Constraints.fixed(grab, h))
+                // Midden van het grijpvlak op het midden van de ruimte voor de greep.
+                val hx = w - cw + HandleThickness.roundToPx() / 2 - grab / 2
+                layout(w, h) { tp.place(0, 0); cp.place(w - cw, 0); hp?.place(hx, 0) }
             } else {
                 val ch = (h * shownHeight).toInt()
                 val tp = topicMeasurables.first().measure(Constraints.fixed(w, h - ch))
                 val cp = c.measure(Constraints.fixed(w, ch))
-                layout(w, h) { tp.place(0, 0); cp.place(0, h - ch) }
+                val grab = HandleGrab.roundToPx()
+                val hp = handleMeasurables.firstOrNull()?.measure(Constraints.fixed(w, grab))
+                val hy = h - ch + HandleThickness.roundToPx() / 2 - grab / 2
+                layout(w, h) { tp.place(0, 0); cp.place(0, h - ch); hp?.place(0, hy) }
             }
         }
     }
@@ -216,12 +231,11 @@ private fun Handle(vertical: Boolean, minOffset: Float, maxOffset: Float, onRele
     var offset by androidx.compose.runtime.remember { mutableFloatStateOf(0f) }
     var dragging by androidx.compose.runtime.remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
+    // Het hele vak (HandleGrab) is grijpbaar; alleen de streep in het midden (HandleThickness) is te zien.
     Box(
         Modifier
-            .then(if (vertical) Modifier.fillMaxWidth().height(20.dp) else Modifier.width(20.dp).fillMaxHeight())
-            .zIndex(1f)
+            .fillMaxSize()
             .graphicsLayer { if (vertical) translationY = offset else translationX = offset }
-            .background(if (dragging) cs.surfaceContainerHighest else cs.surfaceContainerHigh)
             .draggable(
                 rememberDraggableState { d -> offset = (offset + d).coerceIn(minOffset, maxOffset) },
                 if (vertical) Orientation.Vertical else Orientation.Horizontal,
@@ -235,12 +249,24 @@ private fun Handle(vertical: Boolean, minOffset: Float, maxOffset: Float, onRele
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.then(if (vertical) Modifier.width(36.dp).height(4.dp) else Modifier.width(4.dp).height(36.dp))
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (dragging) cs.primary else cs.outline),
-        )
+            Modifier
+                .then(if (vertical) Modifier.fillMaxWidth().height(HandleThickness) else Modifier.width(HandleThickness).fillMaxHeight())
+                .background(if (dragging) cs.surfaceContainerHighest else cs.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.then(if (vertical) Modifier.width(36.dp).height(4.dp) else Modifier.width(4.dp).height(36.dp))
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (dragging) cs.primary else cs.outline),
+            )
+        }
     }
 }
+
+/** Zichtbare dikte van de greep. */
+private val HandleThickness = 20.dp
+/** Grijpvlak van de greep: ruim voor een vinger, maar zonder de knoppen in de kop van het schrijfvak te bedekken. */
+private val HandleGrab = 44.dp
 
 /**
  * Sluiten van een schrijfvak bij het onderwerp: met de terugknop of het kruisje. Staat er tekst, dan eerst vragen
